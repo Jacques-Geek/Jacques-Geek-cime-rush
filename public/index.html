@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Cime Rush — Course de VTT de descente</title>
+<style>
+:root{
+  --orange:#FF6B1A; --nuit:#14213D; --jaune:#FFC93C; --vert:#2E8B57; --blanc:#F5F5F0;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--nuit);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--blanc)}
+#app{position:fixed;inset:0;background:var(--nuit)}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(12px + var(--sat)) calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));overflow:auto}
+.screen.active{display:flex}
+h1{font-size:clamp(28px,6vw,52px);color:var(--orange);letter-spacing:2px;text-transform:uppercase;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+h1 .rush{color:var(--jaune)}
+h2{font-size:clamp(18px,3.4vw,28px);color:var(--blanc);margin-bottom:10px;text-align:center}
+h3{color:var(--jaune);margin:8px 0 4px;font-size:15px}
+p{font-size:14px;line-height:1.45}
+.sub{color:#cdd6e4;font-size:13px;margin-top:4px;text-align:center}
+.btn{display:inline-block;background:var(--orange);color:#fff;border:none;border-radius:12px;padding:13px 26px;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 4px 0 #c44e05;min-width:180px;text-align:center}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #c44e05}
+.btn.secondary{background:#24365e;box-shadow:0 4px 0 #0e1a33}
+.btn.green{background:var(--vert);box-shadow:0 4px 0 #1d5c39}
+.btn.yellow{background:var(--jaune);color:var(--nuit);box-shadow:0 4px 0 #b58a00}
+.btn.small{padding:8px 14px;font-size:14px;min-width:0}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.money{position:absolute;top:calc(10px + var(--sat));right:calc(14px + var(--sar));background:rgba(0,0,0,.45);border:2px solid var(--jaune);color:var(--jaune);border-radius:20px;padding:6px 14px;font-weight:800;font-size:16px}
+.back{position:absolute;top:calc(10px + var(--sat));left:calc(14px + var(--sal));background:rgba(0,0,0,.4);color:var(--blanc);border:2px solid #44557a;border-radius:10px;padding:7px 13px;font-size:14px;cursor:pointer}
+/* signature */
+.signature{position:absolute;top:calc(10px + var(--sat));left:calc(14px + var(--sal));display:flex;flex-direction:column;align-items:center;gap:3px;z-index:5}
+.signature img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid var(--jaune);background:#fff}
+.signature span{font-size:11px;font-weight:700;color:var(--blanc);text-shadow:0 1px 2px #000;white-space:nowrap}
+/* cartes horizontales */
+.cards{display:flex;gap:14px;overflow-x:auto;max-width:100%;padding:10px 4px;scroll-snap-type:x mandatory}
+.card{flex:0 0 250px;scroll-snap-align:center;background:#1d2f52;border:2px solid #33507f;border-radius:16px;padding:12px;cursor:pointer;position:relative;text-align:left;color:var(--blanc)}
+.card.sel{border-color:var(--orange);box-shadow:0 0 0 3px rgba(255,107,26,.4)}
+.card.locked{opacity:.6}
+.card .thumb{height:90px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:8px}
+.card h3{color:#fff;margin:0 0 2px;font-size:17px}
+.card .stars{color:var(--jaune);letter-spacing:2px}
+.card .meta{font-size:12.5px;color:#cdd6e4;margin-top:4px;line-height:1.5}
+.lock{position:absolute;top:8px;right:10px;font-size:26px}
+/* barres de stats */
+.bars{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;font-size:13px;margin:6px 0}
+.bar{height:10px;background:#0b1526;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--vert)}
+.bar i.mid{background:var(--jaune)} .bar i.low{background:var(--orange)}
+.panel{background:#1d2f52;border:2px solid #33507f;border-radius:16px;padding:14px 16px;max-width:640px;width:100%;margin-top:10px}
+.panel.wide{max-width:860px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.choices{display:flex;gap:8px;align-items:center;justify-content:center;margin:8px 0}
+.arrow{background:#24365e;border:2px solid #44557a;color:#fff;border-radius:50%;width:42px;height:42px;font-size:20px;cursor:pointer}
+.swatches{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.swatch{width:38px;height:38px;border-radius:50%;border:3px solid transparent;cursor:pointer;position:relative}
+.swatch.sel{border-color:#fff;box-shadow:0 0 0 3px var(--orange)}
+.swatch .price{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--jaune);white-space:nowrap}
+select,input[type=text]{background:#0b1526;color:var(--blanc);border:2px solid #33507f;border-radius:10px;padding:10px 12px;font-size:15px}
+input[type=range]{accent-color:var(--orange)}
+label.set{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:7px 0;border-bottom:1px solid #2a3f66;font-size:14px}
+label.set:last-child{border-bottom:none}
+/* course */
+#raceScreen{padding:0;justify-content:flex-start;overflow:hidden}
+#gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;pointer-events:none;font-weight:700;text-shadow:0 2px 3px rgba(0,0,0,.6)}
+.hud .box{background:rgba(10,18,36,.55);border-radius:10px;padding:5px 10px}
+#hudTL{top:calc(8px + var(--sat));left:calc(10px + var(--sal));font-size:17px}
+#hudTL .cp{font-size:13px;color:#cdd6e4}
+#hudTR{top:calc(8px + var(--sat));right:calc(10px + var(--sar));text-align:right;font-size:17px}
+#hudTR .mini{display:block;margin-top:4px}
+#hudPos{font-size:26px;color:var(--jaune)}
+#hudSpeed{font-size:13px;color:#cdd6e4}
+#pauseBtn{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);pointer-events:auto;background:rgba(10,18,36,.6);border:2px solid #44557a;color:#fff;border-radius:10px;padding:6px 14px;font-size:15px;cursor:pointer}
+#trickPopup{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);font-size:clamp(24px,5vw,44px);color:var(--jaune);text-shadow:0 3px 0 rgba(0,0,0,.5);display:none;text-align:center}
+#trickPopup small{display:block;font-size:.5em;color:#fff}
+#crashText{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);font-size:clamp(30px,6vw,54px);color:#ff5a5a;text-shadow:0 3px 0 rgba(0,0,0,.5);display:none}
+#countdown{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);font-size:clamp(60px,14vw,130px);color:var(--jaune);text-shadow:0 5px 0 rgba(0,0,0,.5);display:none}
+#boostWrap{position:absolute;bottom:calc(10px + var(--sab));left:50%;transform:translateX(-50%);width:min(300px,40vw);text-align:center;pointer-events:none}
+#boostWrap .lbl{font-size:11px;letter-spacing:2px;color:var(--jaune);font-weight:800}
+#boostBar{height:14px;background:rgba(0,0,0,.55);border:2px solid var(--jaune);border-radius:8px;overflow:hidden}
+#boostFill{height:100%;width:25%;background:var(--jaune)}
+#joyZone{position:absolute;bottom:calc(14px + var(--sab));left:calc(16px + var(--sal));width:130px;height:130px;pointer-events:auto}
+#joyBase{position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)}
+#joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid #fff}
+#btns{position:absolute;bottom:calc(14px + var(--sab));right:calc(16px + var(--sar));display:flex;gap:10px;pointer-events:auto}
+.rbtn{width:66px;height:66px;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:800;font-size:12px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.rbtn:active{transform:scale(.92)}
+#btnBoost{background:var(--jaune);color:var(--nuit);border-color:#fff}
+#btnJump{background:var(--vert)}
+#btnBrake{background:#c0392b}
+#btns.left{right:auto;left:calc(16px + var(--sal))}
+#joyZone.right{left:auto;right:calc(16px + var(--sar))}
+/* 2 joueurs : moitiés */
+.half{position:absolute;top:0;bottom:0;width:50%;pointer-events:none}
+#half1{left:0;border-right:3px solid var(--nuit)}
+#half2{right:0}
+.half .hud{font-size:14px}
+.half #hudTL,.half .hudTL{left:8px}
+.half #hudTR,.half .hudTR{right:8px}
+.half .joyZone{width:96px;height:96px;bottom:8px}
+.half .btns .rbtn{width:52px;height:52px;font-size:10px}
+.half .boostWrap{width:70%}
+#divider{position:absolute;top:0;bottom:0;left:50%;width:3px;background:var(--nuit);display:none;z-index:6}
+#waitPanel{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);background:rgba(10,18,36,.85);border:2px solid var(--jaune);border-radius:14px;padding:16px 22px;text-align:center;display:none;font-size:16px;z-index:7}
+/* résultats */
+table.res{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+table.res td,table.res th{padding:7px 8px;border-bottom:1px solid #2a3f66;text-align:left}
+table.res tr.me td{color:var(--jaune);font-weight:800}
+.starsBig{font-size:26px;color:var(--jaune);letter-spacing:4px}
+/* écran rotation */
+#rotateOverlay{position:fixed;inset:0;background:var(--nuit);z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px}
+#rotateOverlay.show{display:flex}
+.phoneIcon{font-size:90px;animation:rot 1.6s ease-in-out infinite}
+@keyframes rot{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+/* splash */
+#splashScreen{background:linear-gradient(180deg,#0e1a33,#14213D 60%,#1d3a2a)}
+.logoBig{font-size:clamp(44px,10vw,84px);font-weight:900;color:var(--orange);letter-spacing:3px}
+.logoBig span{color:var(--jaune)}
+.bikeEmoji{font-size:clamp(60px,12vw,110px);animation:bounce 1s ease-in-out infinite}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+#loadingBarWrap{width:min(420px,80vw);height:18px;background:#0b1526;border:2px solid var(--jaune);border-radius:10px;overflow:hidden;margin-top:14px}
+#loadingFill{height:100%;width:0%;background:var(--orange)}
+#tipText{margin-top:12px;color:var(--jaune);font-size:14px;text-align:center;min-height:20px}
+.listline{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #2a3f66;font-size:14px}
+.listline:last-child{border-bottom:none}
+.badge{display:inline-block;background:var(--jaune);color:var(--nuit);border-radius:8px;padding:1px 8px;font-size:12px;font-weight:800}
+.badge.green{background:var(--vert);color:#fff}
+.badge.grey{background:#44557a;color:#fff}
+.small{font-size:12.5px;color:#cdd6e4}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- SPLASH -->
+  <div class="screen active" id="splashScreen">
+    <div class="bikeEmoji">🚵</div>
+    <div class="logoBig">CIME <span>RUSH</span></div>
+    <p class="sub">Course de VTT de descente — JP Digital Solutions</p>
+    <div id="loadingBarWrap"><div id="loadingFill"></div></div>
+    <p id="tipText">Charge la piste…</p>
+  </div>
+
+  <!-- MENU -->
+  <div class="screen" id="menuScreen">
+    <div class="signature"><img id="sigPhoto" alt="Geek"><span>JP Digital Solutions</span></div>
+    <div class="money" id="menuMoney">0 ¤</div>
+    <h1>CIME <span class="rush">RUSH</span></h1>
+    <p class="sub">Descends, saute, enchaîne les figures… et ne chute pas !</p>
+    <p class="sub" id="menuLevel">Niveau 1 — 0 XP</p>
+    <p class="sub" id="menuDaily">Défi du jour : —</p>
+    <div class="btnrow" style="flex-direction:column;align-items:center">
+      <button class="btn" id="btnPlay">▶ Jouer</button>
+      <button class="btn secondary" id="btnGarage">🔧 Garage</button>
+      <button class="btn secondary" id="btnShop">🛒 Boutique</button>
+      <button class="btn secondary" id="btnProg">🏆 Progression</button>
+      <button class="btn secondary" id="btnOnline">🌐 En ligne</button>
+      <button class="btn secondary" id="btnSettings">⚙️ Réglages</button>
+      <button class="btn secondary" id="btnQuit">Quitter</button>
+    </div>
+  </div>
+
+  <!-- MODE -->
+  <div class="screen" id="modeScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <h2>Choisis ton mode</h2>
+    <div class="btnrow" style="flex-direction:column;align-items:center">
+      <button class="btn" data-mode="solo">Solo — contre 3 IA</button>
+      <button class="btn" data-mode="chrono">Contre-la-montre — avec fantôme</button>
+      <button class="btn" data-mode="freeride">Freeride — libre, sans chrono</button>
+      <button class="btn" data-mode="duo">2 joueurs — écran partagé</button>
+      <button class="btn yellow" data-mode="online">En ligne — contre de vrais joueurs</button>
+    </div>
+    <p class="sub">En 2 joueurs, l'argent et le déblocage suivent le Joueur 1.</p>
+  </div>
+
+  <!-- PISTE -->
+  <div class="screen" id="trackScreen">
+    <button class="back" data-back="modeScreen">← Retour</button>
+    <div class="money" id="trackMoney">0 ¤</div>
+    <h2>Choisis ta piste</h2>
+    <div class="cards" id="trackCards"></div>
+    <p class="sub">Podium sur une piste = piste suivante débloquée.</p>
+  </div>
+
+  <!-- COUREUR / VÉLO -->
+  <div class="screen" id="riderScreen">
+    <button class="back" data-back="trackScreen">← Retour</button>
+    <div class="money" id="riderMoney">0 ¤</div>
+    <h2 id="riderTitle">Choisis ton coureur et ton vélo</h2>
+    <div class="panel wide">
+      <div class="row">
+        <div style="flex:1;min-width:220px">
+          <h3>Coureur</h3>
+          <div class="choices">
+            <button class="arrow" id="riderPrev">‹</button>
+            <div style="text-align:center;min-width:170px"><b id="riderName" style="font-size:18px">Robert</b><br><span class="small" id="riderDesc"></span><br><span class="small" id="riderSuit"></span></div>
+            <button class="arrow" id="riderNext">›</button>
+          </div>
+          <div class="bars" id="riderBars"></div>
+        </div>
+        <div style="flex:1;min-width:220px">
+          <h3>Vélo</h3>
+          <div class="choices">
+            <button class="arrow" id="bikePrev">‹</button>
+            <div style="text-align:center;min-width:170px"><b id="bikeName" style="font-size:18px">Débutant</b><br><span class="small" id="bikePrice"></span></div>
+            <button class="arrow" id="bikeNext">›</button>
+          </div>
+          <div class="bars" id="bikeBars"></div>
+        </div>
+      </div>
+      <h3>Combiné (coureur + vélo)</h3>
+      <div class="bars" id="totalBars"></div>
+      <h3>Couleur du vélo</h3>
+      <div class="swatches" id="colorSwatches"></div>
+      <p class="small" id="colorInfo" style="text-align:center;margin-top:22px"></p>
+    </div>
+    <div class="btnrow"><button class="btn green" id="btnGo">C'est parti !</button></div>
+  </div>
+
+  <!-- CHARGEMENT -->
+  <div class="screen" id="loadingScreen">
+    <h2 id="loadTrackName">Forêt Verte</h2>
+    <div id="loadingBarWrap"><div id="loadingFill2" style="height:100%;width:0%;background:var(--orange)"></div></div>
+    <p id="loadTip" class="sub"></p>
+  </div>
+
+  <!-- COURSE -->
+  <div class="screen" id="raceScreen">
+    <canvas id="gameCanvas"></canvas>
+    <div id="divider"></div>
+    <div id="hudSingle">
+      <div class="hud" id="hudTL"><span class="box" id="hudTimer">0:00.00</span><br><span class="cp box" id="hudCp">Checkpoint 1/9</span></div>
+      <div class="hud" id="hudTR"><span id="hudPos">1er / 4</span><br><span id="hudSpeed">0 km/h</span><canvas class="mini" id="minimap" width="150" height="26"></canvas></div>
+      <button id="pauseBtn">⏸ Pause</button>
+      <div id="trickPopup"></div><div id="crashText">Aïe !</div><div id="countdown"></div>
+      <div id="boostWrap"><div class="lbl">BOOST</div><div id="boostBar"><div id="boostFill"></div></div></div>
+      <div id="joyZone"><div id="joyBase"></div><div id="joyKnob"></div></div>
+      <div id="btns"><button class="rbtn" id="btnBrake">FREIN</button><button class="rbtn" id="btnJump">SAUT</button><button class="rbtn" id="btnBoost">BOOST</button></div>
+    </div>
+    <div id="hudDuo" class="hidden">
+      <div class="half" id="half1"></div>
+      <div class="half" id="half2"></div>
+    </div>
+    <div id="waitPanel"></div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="screen" id="pauseScreen">
+    <h2>⏸ Pause</h2>
+    <div class="btnrow" style="flex-direction:column;align-items:center">
+      <button class="btn green" id="btnResume">Reprendre</button>
+      <button class="btn" id="btnRestart">Recommencer</button>
+      <button class="btn secondary" id="btnPauseSettings">Réglages</button>
+      <button class="btn secondary" id="btnQuitRace">Quitter la course</button>
+    </div>
+  </div>
+
+  <!-- RÉSULTATS -->
+  <div class="screen" id="resultsScreen">
+    <h2>🏁 Résultats</h2>
+    <div class="panel wide" id="resultsPanel"></div>
+    <div class="btnrow">
+      <button class="btn" id="btnReplay">Rejouer</button>
+      <button class="btn green" id="btnNextTrack">Piste suivante</button>
+      <button class="btn secondary" id="btnToMenu">Menu</button>
+    </div>
+  </div>
+
+  <!-- GARAGE -->
+  <div class="screen" id="garageScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <div class="money" id="garageMoney">0 ¤</div>
+    <h2>🔧 Garage</h2>
+    <div class="panel wide" id="garagePanel"></div>
+  </div>
+
+  <!-- BOUTIQUE -->
+  <div class="screen" id="shopScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <div class="money" id="shopMoney">0 ¤</div>
+    <h2>🛒 Boutique</h2>
+    <div class="panel wide" id="shopPanel"></div>
+  </div>
+
+  <!-- PROGRESSION -->
+  <div class="screen" id="progScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <h2>🏆 Progression</h2>
+    <div class="panel wide" id="progPanel"></div>
+  </div>
+
+  <!-- RÉGLAGES -->
+  <div class="screen" id="settingsScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <h2>⚙️ Réglages</h2>
+    <div class="panel" id="settingsPanel"></div>
+  </div>
+
+  <!-- EN LIGNE -->
+  <div class="screen" id="onlineScreen">
+    <button class="back" data-back="menuScreen">← Retour</button>
+    <h2>🌐 En ligne</h2>
+    <div class="panel" id="onlinePanel"></div>
+  </div>
+
+  <!-- LOBBY -->
+  <div class="screen" id="lobbyScreen">
+    <h2>🏁 Salon en ligne</h2>
+    <div class="panel" id="lobbyPanel"></div>
+  </div>
+
+  <!-- CLASSEMENTS -->
+  <div class="screen" id="boardScreen">
+    <button class="back" data-back="onlineScreen">← Retour</button>
+    <h2>🏆 Classements en ligne</h2>
+    <div class="panel wide" id="boardPanel"></div>
+  </div>
+
+</div>
+
+<!-- Écran rotation paysage (au-dessus de tout) -->
+<div id="rotateOverlay">
+  <div class="phoneIcon">📱</div>
+  <h2>Tourne ton téléphone</h2>
+  <p>Cime Rush se joue en paysage.<br>Tourne ton téléphone à l'horizontale pour jouer.</p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   CIME RUSH — jeu web 2D (canvas), étapes 1 à 7 du prototype Unity
+   adaptées pour le web. Français, tutoiement, palette officielle.
+   ============================================================ */
+const $ = (id)=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmtTime=(t)=>{ if(!t||t<=0) return "--:--.--"; const m=Math.floor(t/60), s=t-m*60; return m+":"+(s<10?"0":"")+s.toFixed(2); };
+const POS_LABEL=(p)=>p===1?"1er":p+"e";
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+</script>
+<script>
+/* ---------- Catalogues (Étapes 3 et 5) ---------- */
+const RIDERS=[
+ {id:"jacques",name:"Jacques",desc:"Rapide et léger, excellent en virages",stats:{vitesse:5,maniabilite:5,figures:3,stabilite:2},suit:"#FF6B1A"},
+ {id:"john",name:"John",desc:"Puissant, très stable à la réception",stats:{vitesse:4,maniabilite:2,figures:3,stabilite:5},suit:"#4A6FA5"},
+ {id:"geek",name:"Geek",desc:"Spécialiste des figures, boost qui se recharge vite",stats:{vitesse:3,maniabilite:3,figures:5,stabilite:3},suit:"#FFC93C"},
+ {id:"robert",name:"Robert",desc:"Équilibré, idéal pour débuter",stats:{vitesse:3,maniabilite:3,figures:3,stabilite:3},suit:"#2E8B57"},
+];
+const BIKES=[
+ {id:"debutant",name:"Débutant",desc:"Équilibré",stats:{vitesse:3,maniabilite:3,figures:3,stabilite:3},price:0},
+ {id:"sprint",name:"Sprint",desc:"Rapide, instable",stats:{vitesse:5,maniabilite:4,figures:3,stabilite:1},price:300},
+ {id:"tout-terrain",name:"Tout-terrain",desc:"Stable, plus lent",stats:{vitesse:2,maniabilite:3,figures:2,stabilite:5},price:300},
+];
+const COLORS=[
+ {id:"orange",name:"Orange",hex:"#FF6B1A",price:0},{id:"nuit",name:"Bleu nuit",hex:"#14213D",price:0},
+ {id:"vert",name:"Vert forêt",hex:"#2E8B57",price:0},{id:"blanc",name:"Blanc cassé",hex:"#F5F5F0",price:0},
+ {id:"jaune",name:"Jaune",hex:"#FFC93C",price:100},{id:"rouge",name:"Rouge",hex:"#D7263D",price:100},
+ {id:"violet",name:"Violet",hex:"#7B2CBF",price:150},{id:"noir",name:"Noir",hex:"#1A1A1A",price:150},
+];
+const TRACKS=[
+ {id:"foret",name:"Forêt Verte",stars:1,len:2000,surface:"terre",sky:["#8ec9ee","#e8f6ff"],ground:"#7a5a34",grass:"#3f7d3a",weather:"Ciel clair, soleil neutre",shortcut:{at:0.45,surface:"boue",label:"Le lit du ruisseau : plus court, mais en boue."}},
+ {id:"montagne",name:"Montagne Rocheuse",stars:2,len:3000,surface:"cailloux",sky:["#9aa7b8","#dfe6ee"],ground:"#8a7f72",grass:"#5d6b52",weather:"Brouillard léger",shortcut:{at:0.5,surface:"cailloux",label:"La corniche : étroite, un saut obligatoire au bout."}},
+ {id:"canyon",name:"Canyon Extrême",stars:3,len:4000,surface:"sable",sky:["#f7a54a","#ffe0a8"],ground:"#c98d4b",grass:"#a8763e",weather:"Soleil bas orange",shortcut:{at:0.55,surface:"sable",label:"Le fond du canyon : sable mou, entrée par un long saut."}},
+ {id:"neige",name:"Col Blanc",stars:4,len:3500,surface:"neige",sky:["#b9cfe0","#ffffff"],ground:"#eef3f7",grass:"#cfe0ea",weather:"Brouillard moyen, lumière froide",shortcut:{at:0.5,surface:"neige",label:"La poudreuse entre les sapins : très glissante, elle coupe deux épingles."}},
+ {id:"volcan",name:"Cratère Rouge",stars:5,len:4500,surface:"cendres",sky:["#e0523a","#ffd9a0"],ground:"#5a3a32",grass:"#7a4030",weather:"Fin de journée rougeoyante",shortcut:{at:0.6,surface:"sable",label:"Le couloir de lave : étroit, bordé d'obstacles."}},
+ {id:"station",name:"Station Verte",stars:5,len:3800,surface:"terre",sky:["#7ec8f7","#eafaff"],ground:"#8a6a42",grass:"#4c8a3f",weather:"Ciel clair d'été, soleil haut",shortcut:{at:0.5,surface:"bois",label:"La ligne de modules en bois : rapide, mais une chute y coûte le double de temps."}},
+];
+const SURFACES={
+ terre:{v:1.00,g:1.00},herbe:{v:0.97,g:0.90},cailloux:{v:0.95,g:0.85},sable:{v:0.90,g:0.80},
+ boue:{v:0.88,g:0.70},neige:{v:0.96,g:0.60},bois:{v:1.02,g:0.95},cendres:{v:0.90,g:0.80},
+};
+const SURFACE_NAMES={terre:"Terre",herbe:"Herbe",cailloux:"Cailloux",sable:"Sable",boue:"Boue",neige:"Neige",bois:"Bois",cendres:"Cendres"};
+const PARTS=[
+ {id:"roues",name:"Roues",desc:"Vitesse max +3 % par niveau",prices:[150,300,500]},
+ {id:"fourche",name:"Fourche",desc:"Adhérence +5 % et tolérance de réception +2° par niveau",prices:[150,300,500]},
+ {id:"freins",name:"Freins",desc:"Freinage +15 % et direction +3 % par niveau",prices:[120,250,450]},
+];
+const HELMETS=[{id:"classique",name:"Classique",price:0},{id:"pro",name:"Pro",price:200},{id:"integral",name:"Intégral",price:400}];
+const OUTFITS=[{id:"classique",name:"Classique",price:0},{id:"equipe",name:"Équipe",price:200},{id:"or",name:"Or",price:350}];
+const ACHIEVEMENTS=[
+ {id:"firstWin",name:"Première victoire",desc:"Gagne ta première course",reward:50,cond:"firstWin"},
+ {id:"backflips3",name:"Triple backflip",desc:"3 backflips validés dans une course",reward:75,cond:"backflips3"},
+ {id:"tricks300",name:"Showman",desc:"300 points de figures dans une course",reward:75,cond:"tricks300"},
+ {id:"noCrash",name:"Sans faute",desc:"Finis une course sans chute",reward:50,cond:"noCrash"},
+ {id:"wins10",name:"Champion",desc:"10 victoires cumulées",reward:150,cond:"wins10"},
+ {id:"tricks100",name:"Cent figures",desc:"100 figures validées au total",reward:150,cond:"tricks100"},
+];
+const CHALLENGES=[
+ {id:"defi_backflips",name:"3 backflips dans une course",cond:"backflips_3"},
+ {id:"defi_figures",name:"5 figures validées dans une course",cond:"figures_5"},
+ {id:"defi_podium",name:"Finis sur le podium",cond:"podium"},
+ {id:"defi_score200",name:"200 points de figures dans une course",cond:"score_figures_200"},
+ {id:"defi_sans_chute",name:"Finis une course sans chute",cond:"sans_chute"},
+];
+const CUPS=[
+ {id:"forets",name:"Coupe des Forêts",tracks:["foret","montagne"],starsRequired:0},
+ {id:"sommets",name:"Coupe des Sommets",tracks:["canyon","neige"],starsRequired:4},
+ {id:"extreme",name:"Coupe Extrême",tracks:["volcan","station"],starsRequired:8},
+];
+const TIPS=[
+ "Enchaîne les figures pour remplir ton boost.",
+ "Freine avant les virages serrés, pas dedans.",
+ "Redresse ton vélo avant de toucher le sol.",
+ "Le raccourci fait gagner du temps… si tu ne chutes pas.",
+ "Une réception propre donne +10 de boost et 2 s de vitesse bonus.",
+ "Sur la neige, anticipe : l'adhérence est très faible.",
+ "Change de ligne (joystick) pour éviter les arbres et les rochers.",
+ "Maintiens BOOST en ligne droite pour gagner 35 % de vitesse.",
+];
+const PLACE_POINTS={1:100,2:70,3:50,4:30,5:20,6:15,7:10,8:5};
+const TRICKS={spin:{name:"360 !",pts:100},backflip:{name:"Backflip !",pts:150},tailwhip:{name:"Tailwhip !",pts:120}};
+
+/* ---------- Sauvegarde locale (Étape 3, version 2 Étape 5) ---------- */
+const SAVE_KEY="cimerush_save_v2";
+function defaultSave(){return{version:2,money:0,xp:0,unlockedTracks:["foret"],ownedBikes:["debutant"],
+ ownedColors:["orange","nuit","vert","blanc"],bestTimes:{},selectedRiderId:"robert",selectedBikeId:"debutant",
+ selectedColorId:"orange",settings:{useGyro:false,sensitivity:1,leftHanded:false,musicVolume:0.8,sfxVolume:1,
+ masterVolume:1,vibration:true,quality:2,language:"fr"},parts:{roues:0,fourche:0,freins:0},
+ helmetsOwned:["classique"],helmet:"classique",outfitsOwned:["classique"],outfit:"classique",
+ stars:{},bestPlacePoints:{},cupsWon:[],achievements:[],totalWins:0,totalTricks:0,
+ dailyDate:"",dailyChallengeId:"",dailyClaimed:false,onlineId:"",pseudo:""};}
+let save=defaultSave();
+try{const raw=localStorage.getItem(SAVE_KEY); if(raw){const p=JSON.parse(raw); save=Object.assign(defaultSave(),p); save.settings=Object.assign(defaultSave().settings,p.settings||{});}}catch(e){}
+if(!save.onlineId) save.onlineId="cr"+Math.random().toString(36).slice(2,10);
+function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+persist();
+
+/* ---------- Progression (Étape 5) ---------- */
+function levelFromXp(xp){let lvl=1,need=100;while(xp>=need&&lvl<20){xp-=need;lvl++;need=100*lvl;}return{lvl,xpInto:xp,xpNeed:need};}
+function totalStars(){return Object.values(save.stars).reduce((a,b)=>a+b,0);}
+function dailyChallenge(){const today=new Date().toISOString().slice(0,10);
+ if(save.dailyDate!==today){const doy=Math.floor((new Date()-new Date(new Date().getFullYear(),0,0))/86400000);
+  save.dailyDate=today; save.dailyChallengeId=CHALLENGES[doy%CHALLENGES.length].id; save.dailyClaimed=false; persist();}
+ return CHALLENGES.find(c=>c.id===save.dailyChallengeId)||CHALLENGES[0];}
+function challengeMet(cond,r){switch(cond){
+ case"backflips_3":return r.backflips>=3; case"figures_5":return r.tricksValidated>=5;
+ case"podium":return r.finished&&r.place>=1&&r.place<=3; case"score_figures_200":return r.trickScore>=200;
+ case"sans_chute":return r.finished&&r.crashes===0; default:return false;}}
+function combineStats(rider,bike){const c=(a,b)=>clamp(a+b-3,1,5);
+ return{vitesse:c(rider.stats.vitesse,bike.stats.vitesse),maniabilite:c(rider.stats.maniabilite,bike.stats.maniabilite),
+ figures:c(rider.stats.figures,bike.stats.figures),stabilite:c(rider.stats.stabilite,bike.stats.stabilite)};}
+function applyRaceRewards(track,place,trickScore,r,mode){ // r = {finished,backflips,tricksValidated,crashes}
+ const placePts=(mode==="chrono")?0:(PLACE_POINTS[place]||0);
+ const total=placePts+trickScore, money=Math.round(total/2), xp=total;
+ const before=levelFromXp(save.xp); save.money+=money; save.xp+=xp;
+ const after=levelFromXp(save.xp);
+ let stars=0;
+ if(r.finished){ stars=place===1?3:(place<=3?2:1); if(mode==="chrono") stars=1;
+  const prev=save.stars[track.id]||0; if(stars>prev) save.stars[track.id]=stars;
+  if(mode!=="chrono"){const prevP=save.bestPlacePoints[track.id]||0; if(placePts>prevP) save.bestPlacePoints[track.id]=placePts;}}
+ if(mode!=="chrono"&&place===1) save.totalWins++;
+ save.totalTricks+=r.tricksValidated;
+ const unlocked=[];
+ if(mode!=="chrono"&&r.finished&&place<=3){const i=TRACKS.findIndex(t=>t.id===track.id);
+  if(i>=0&&i+1<TRACKS.length&&!save.unlockedTracks.includes(TRACKS[i+1].id)){save.unlockedTracks.push(TRACKS[i+1].id);unlocked.push(TRACKS[i+1]);}}
+ // coupes
+ const cupsWon=[];
+ for(const cup of CUPS){ if(save.cupsWon.includes(cup.id)) continue;
+  if(cup.tracks.every(tid=>(save.bestPlacePoints[tid]||0)===100)){save.cupsWon.push(cup.id);save.money+=300;cupsWon.push(cup);}}
+ // succès
+ const newAch=[];
+ for(const a of ACHIEVEMENTS){ if(save.achievements.includes(a.id)) continue; let ok=false;
+  if(a.cond==="firstWin") ok=save.totalWins>=1&&place===1;
+  if(a.cond==="backflips3") ok=r.backflips>=3;
+  if(a.cond==="tricks300") ok=trickScore>=300;
+  if(a.cond==="noCrash") ok=r.finished&&r.crashes===0;
+  if(a.cond==="wins10") ok=save.totalWins>=10;
+  if(a.cond==="tricks100") ok=save.totalTricks>=100;
+  if(ok){save.achievements.push(a.id);save.money+=a.reward;newAch.push(a);}}
+ // défi du jour
+ let dailyDone=false; const dc=dailyChallenge();
+ if(!save.dailyClaimed&&challengeMet(dc.cond,r)){save.dailyClaimed=true;save.money+=100;save.xp+=50;dailyDone=true;}
+ persist();
+ return{placePts,total,money,xp,stars,levelUp:after.lvl>before.lvl,newLevel:after.lvl,unlocked,cupsWon,newAch,dailyDone,dailyName:dc.name};
+}
+
+/* ---------- Audio WebAudio (Étape 7 : 3 bus, aucun fichier) ---------- */
+const AudioSys={ctx:null,master:null,musicG:null,sfxG:null,musicTimer:null,step:0,muted:false,
+ init(){if(this.ctx) return; try{this.ctx=new (window.AudioContext||window.webkitAudioContext)();
+  this.master=this.ctx.createGain(); this.master.connect(this.ctx.destination);
+  this.musicG=this.ctx.createGain(); this.musicG.connect(this.master);
+  this.sfxG=this.ctx.createGain(); this.sfxG.connect(this.master); this.applyVolumes();}catch(e){}},
+ applyVolumes(){if(!this.ctx) return; const s=save.settings;
+  this.master.gain.value=s.masterVolume; this.musicG.gain.value=s.musicVolume*0.5; this.sfxG.gain.value=s.sfxVolume;},
+ resume(){if(this.ctx&&this.ctx.state==="suspended") this.ctx.resume();},
+ tone(freq,dur,type,vol,slideTo){if(!this.ctx) return; const t=this.ctx.currentTime;
+  const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type=type||"square"; o.frequency.setValueAtTime(freq,t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  g.gain.setValueAtTime(vol||0.2,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g); g.connect(this.sfxG); o.start(t); o.stop(t+dur+0.02);},
+ noise(dur,vol,filterFreq){if(!this.ctx) return; const t=this.ctx.currentTime;
+  const len=Math.floor(this.ctx.sampleRate*dur), buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=this.ctx.createBufferSource(); src.buffer=buf;
+  const f=this.ctx.createBiquadFilter(); f.type="lowpass"; f.frequency.value=filterFreq||1200;
+  const g=this.ctx.createGain(); g.gain.value=vol||0.25;
+  src.connect(f); f.connect(g); g.connect(this.sfxG); src.start(t);},
+ sfx(name){if(!this.ctx) return; switch(name){
+  case"jump":this.tone(300,0.18,"sine",0.25,700);break;
+  case"trick":this.tone(500,0.12,"square",0.15,900);this.tone(750,0.12,"square",0.12,1200);break;
+  case"land":this.noise(0.12,0.3,500);this.tone(120,0.12,"sine",0.3,60);break;
+  case"crash":this.noise(0.4,0.5,800);this.tone(200,0.35,"sawtooth",0.25,50);break;
+  case"boost":this.noise(0.35,0.2,3000);this.tone(200,0.3,"sawtooth",0.12,900);break;
+  case"empty":this.tone(180,0.15,"square",0.15,120);break;
+  case"count":this.tone(440,0.15,"square",0.2);break;
+  case"go":this.tone(880,0.4,"square",0.25,1320);break;
+  case"checkpoint":this.tone(660,0.1,"sine",0.2,990);break;
+  case"pedal":this.tone(90,0.05,"triangle",0.08,70);break;}},
+ startMusic(){if(!this.ctx||this.musicTimer) return;
+  const bass=[55,55,65.4,49,55,55,73.4,65.4], lead=[220,262,330,262,294,330,392,330];
+  this.step=0;
+  this.musicTimer=setInterval(()=>{ if(!this.ctx) return; const t=this.ctx.currentTime;
+   const i=this.step%8, b=bass[i], l=lead[i];
+   const o1=this.ctx.createOscillator(),g1=this.ctx.createGain(); o1.type="sawtooth"; o1.frequency.value=b;
+   g1.gain.setValueAtTime(0.10,t); g1.gain.exponentialRampToValueAtTime(0.001,t+0.42);
+   o1.connect(g1); g1.connect(this.musicG); o1.start(t); o1.stop(t+0.45);
+   if(this.step%2===0){const o2=this.ctx.createOscillator(),g2=this.ctx.createGain(); o2.type="square"; o2.frequency.value=l;
+    g2.gain.setValueAtTime(0.05,t); g2.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+    o2.connect(g2); g2.connect(this.musicG); o2.start(t); o2.stop(t+0.22);}
+   this.step++; },234);}, // ~128 BPM
+ stopMusic(){if(this.musicTimer){clearInterval(this.musicTimer);this.musicTimer=null;}}
+};
+function vibrate(ms){if(save.settings.vibration&&navigator.vibrate) try{navigator.vibrate(ms);}catch(e){}}
+</script>
+<script>
+/* ---------- Piste générée (seed partagée en ligne, Étape 6) ---------- */
+function buildTrack(trackDef,seed){
+ const rnd=mulberry32(seed); const L=trackDef.len, step=2, n=Math.floor(L/step)+1;
+ const h=new Array(n); let y=0;
+ // profil : descente en pente avec bosses (somme de sinus + aléatoire lissé)
+ const a1=0.10+rnd()*0.06, a2=0.05+rnd()*0.05, p1=rnd()*6.28, p2=rnd()*6.28;
+ let prevNoise=0;
+ for(let i=0;i<n;i++){const x=i*step;
+  const slope=a1*Math.sin(x/260+p1)+a2*Math.sin(x/90+p2)+0.16; // pente moyenne ~16%
+  const noise=(rnd()-0.5)*0.02; prevNoise=prevNoise*0.8+noise*0.2;
+  y-= (slope+prevNoise)*step; h[i]=y;}
+ // checkpoints : 8 à 10, tous les ~500 m, sur le tracé principal
+ const cpCount=clamp(Math.round(L/500),8,10), cps=[];
+ for(let i=1;i<=cpCount;i++){const x=Math.min(L-10, i*L/(cpCount+1)); cps.push(x);}
+ cps.push(L); // arrivée
+ // 3 zones de sauts (tremplins)
+ const jumps=[]; for(let k=0;k<3;k++){const x=L*(0.2+0.25*k)+rnd()*120; jumps.push({x, len:26});}
+ // obstacles : arbres, rochers, troncs (évitent les tremplins et le départ)
+ const obstacles=[]; const types=["arbre","rocher","tronc"];
+ const nObs=Math.floor(L/130);
+ for(let i=0;i<nObs;i++){const x=120+rnd()*(L-300);
+  if(jumps.some(j=>Math.abs(x-j.x)<60)) continue;
+  if(cps.some(c=>Math.abs(x-c)<40)) continue;
+  obstacles.push({x,line:[-1,0,1][Math.floor(rnd()*3)],type:types[Math.floor(rnd()*3)]});}
+ // raccourci : zone où la ligne haute (>0.5) donne un bonus de vitesse mais la surface du raccourci
+ const sc=trackDef.shortcut, scStart=L*sc.at, scEnd=scStart+L*0.12;
+ return{def:trackDef,L,step,h,cps,jumps,obstacles,scStart,scEnd,scSurface:sc.surface,seed};
+}
+function trackHeight(tr,x){const i=clamp(Math.floor(x/tr.step),0,tr.h.length-2), f=(x-i*tr.step)/tr.step;
+ return tr.h[i]*(1-f)+tr.h[i+1]*f;}
+function trackSlope(tr,x){const x0=Math.max(0,x-4),x1=Math.min(tr.L,x+4);
+ return Math.atan2(trackHeight(tr,x1)-trackHeight(tr,x0),x1-x0);} // négatif en descente
+function surfaceAt(tr,x){
+ if(x>=tr.scStart&&x<=tr.scEnd) return SURFACES[tr.scSurface];
+ // quelques zones de la surface dominante / herbe par endroits
+ const s=tr.def.surface; return SURFACES[s]||SURFACES.terre;}
+
+/* ---------- Coureur (physique arcade, Étapes 1-2) ---------- */
+function makeRider(def,isHuman,slot){
+ const comb=combineStats(def.rider,def.bike);
+ const parts=def.applyParts?save.parts:{roues:0,fourche:0,freins:0};
+ return{def,name:def.rider.name,suit:def.rider.suit,color:def.color.hex,isHuman,slot,
+  x:0,y:0,vy:0,speed:0,line:0,grounded:true,boost:25,boosting:false,boostEmpty:false,
+  trick:null,trickAngle:0,trickStart:0,airScore:0,tricksThisAir:0,trickCount:0,
+  airTime:0,takeoffSlope:0,landingBonusUntil:0,landingBonusMult:1,cleanTimer:0,
+  cp:0,finished:false,finishTime:0,dnf:false,trickScore:0,tricksValidated:0,backflips:0,crashes:0,
+  crashed:false,crashTimer:0,invincible:0,blink:false,comb,parts,
+  maxSpeed:16*(0.90+0.05*comb.vitesse)*(1+0.03*parts.roues),
+  steerRate:2.2*(0.90+0.05*comb.maniabilite)*(1+0.03*parts.freins),
+  rotFactor:1.10-0.07*comb.figures, stabBonus:3*Math.max(0,comb.stabilite-3)+2*parts.fourche,
+  grip:1+0.05*parts.fourche, brakePower:6*(1+0.15*parts.freins),
+  ai:null, remote:false, isAI:false, ghost:false, progress:0};
+}
+function riderInputHuman(r){return r._input||{steer:0,brake:false,boost:false,jump:false};}
+function updateRider(tr,r,dt,input,now){
+ if(r.finished||r.crashed){ if(r.crashed){r.crashTimer-=dt; if(r.crashTimer<=0) respawnRider(tr,r);} return; }
+ if(r.invincible>0){r.invincible-=dt; r.blink=Math.floor(now*10)%2===0;}
+ const surf=surfaceAt(tr,r.x);
+ const onShortcut=r.x>=tr.scStart&&r.x<=tr.scEnd&&r.line>0.5;
+ const surfV=surf.v*(onShortcut?1.08:1), surfG=surf.g;
+ // ligne (direction) : joystick / flèches
+ const targetLine=clamp(r.line+input.steer*r.steerRate*surfG*dt,-1,1);
+ r.line=targetLine;
+ // pente qui accélère + pédalage
+ const slope=Math.abs(trackSlope(tr,r.x));
+ const slopeAccel=9.5*Math.sin(slope);
+ let accel=slopeAccel+1.2; // pédalage léger automatique
+ if(input.brake) accel-=r.brakePower;
+ // boost : +35 % vitesse max, coût 30/s
+ r.boosting=false;
+ if(input.boost&&r.boost>0&&r.grounded){r.boosting=true; r.boost=Math.max(0,r.boost-30*dt);
+  if(r.boost<=0&&!r.boostEmpty){r.boostEmpty=true; AudioSys.sfx("empty");}}
+ if(r.boost>0) r.boostEmpty=false;
+ // gains passifs : +2/s en trajectoire propre
+ if(r.grounded&&!input.brake&&r.speed>3) r.boost=clamp(r.boost+2*dt,0,100);
+ let cap=r.maxSpeed*surfV;
+ if(now<r.landingBonusUntil) cap*=r.landingBonusMult;
+ if(r.boosting) cap*=1.35;
+ if(r.ai) cap*=r.ai.speedFactor; // élastique + profil IA (déjà plafonné ±5 %)
+ r.speed=clamp(r.speed+accel*dt,0,cap);
+ // tremplin ?
+ const jmp=tr.jumps.find(j=>r.grounded&&r.x>=j.x&&r.x<j.x+j.len&&Math.abs(r.x-j.x)<2);
+ if(r.grounded&&(input.jump||jmp)){ r.vy=jmp?9.5:8; r.grounded=false; r.airTime=0;
+  r.takeoffSlope=trackSlope(tr,r.x); r.airScore=0; r.tricksThisAir=0; r.trick=null;
+  if(r.isHuman) AudioSys.sfx("jump"); }
+ if(!r.grounded){
+  r.airTime+=dt; r.vy-=18*dt; r.y+=r.vy*dt; r.x+=r.speed*dt*0.9;
+  // figure en cours : rotation
+  if(r.trick){r.trickAngle+= (360/0.55)*r.rotFactor*dt;
+   if(r.trickAngle>=360){completeTrick(tr,r);}}
+  const gy=trackHeight(tr,r.x);
+  if(r.y<=0){ // réception
+   r.y=0; r.grounded=true;
+   landRider(tr,r);
+  }
+ } else {
+  r.x+=r.speed*dt; r.y=0;
+ }
+ // obstacles frontaux (au sol, même ligne)
+ if(r.grounded&&r.invincible<=0){
+  for(const o of tr.obstacles){ if(Math.abs(r.x-o.x)<1.6&&Math.abs(r.line-o.line)<0.45){
+   if(r.speed*3.6>=35){crashRider(tr,r,"obstacle");}
+   else {r.speed*=0.5;}
+   break; } }
+ }
+ // checkpoints
+ while(r.cp<tr.cps.length&&r.x>=tr.cps[r.cp]){ r.cp++;
+  if(r.isHuman&&r.cp<tr.cps.length) AudioSys.sfx("checkpoint");
+  if(r.cp>=tr.cps.length){ r.finished=true; r.finishTime=now; } }
+ r.progress=r.finished?tr.L+1000:r.x;
+ // pédalage : petit bruit régulier
+ if(r.isHuman&&r.grounded&&r.speed>4){ r._pedalT=(r._pedalT||0)+dt; if(r._pedalT>0.45){r._pedalT=0; AudioSys.sfx("pedal");} }
+}
+function completeTrick(tr,r){
+ const t=TRICKS[r.trick]; r.trick=null; r.trickAngle=0; r.tricksThisAir++;
+ const mult=Math.min(r.tricksThisAir,3), pts=t.pts*mult; r.airScore+=pts;
+ if(r._trickType==="backflip") r._bfAir=(r._bfAir||0)+1;
+ if(r.isHuman){showTrickPopup(t.name+" +"+pts,mult>1?"Combo x"+mult:""); AudioSys.sfx("trick");}
+}
+function tryTrick(r,type){
+ if(!r.grounded&&r.airTime>=0.2&&!r.trick&&!r.crashed){ r.trick=type; r._trickType=type; r.trickAngle=0; return true; } return false;}
+function landRider(tr,r){
+ const air=r.airTime;
+ if(air<0.4){r.airScore=0;r.tricksThisAir=0;r.trick=null;r.trickAngle=0;return;}
+ const slopeDiff=Math.abs(trackSlope(tr,r.x)-r.takeoffSlope)*180/Math.PI;
+ const clean=slopeDiff<=25+r.stabBonus&&!r.trick;
+ if(!clean){ r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0; crashRider(tr,r,"reception"); return; }
+ // réception propre
+ if(r.airScore>0){ r.trickScore+=r.airScore; r.tricksValidated+=r.tricksThisAir;
+  r.backflips+=(r._bfAir||0); r._bfAir=0;
+  r.boost=clamp(r.boost+25*r.tricksThisAir+10,0,100); }
+ r.landingBonusUntil=performance.now()/1000+2; r.landingBonusMult=1.12;
+ if(r.isHuman){AudioSys.sfx("land"); vibrate(30);}
+ r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
+}
+function crashRider(tr,r,cause){
+ if(r.crashed||r.invincible>0) return;
+ r.crashed=true; r.crashTimer=1; r.crashes++; r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
+ r.boost*=0.5; r.speed=0;
+ if(r.isHuman){AudioSys.sfx("crash"); vibrate(120); showCrash();}
+}
+function respawnRider(tr,r){
+ const cpIdx=clamp(r.cp-1,0,tr.cps.length-1);
+ r.x=cpIdx>0?tr.cps[cpIdx-1]+1:0; r.y=0; r.vy=0; r.speed=0; r.grounded=true;
+ r.crashed=false; r.invincible=1;
+}
+
+/* ---------- IA (Étape 2 : profils, erreurs, élastique ±5 %) ---------- */
+const AI_PROFILES=[
+ {name:"Léa",speed:1.03,steer:1.0,trick:0.55,crash:0.06,boost:0.7},
+ {name:"Malik",speed:0.98,steer:1.1,trick:0.25,crash:0.03,boost:0.5},
+ {name:"Zoé",speed:1.0,steer:0.95,trick:0.75,crash:0.10,boost:0.6},
+];
+function aiInput(tr,r,dt,race){
+ const p=r.ai, input={steer:0,brake:false,boost:false,jump:false};
+ if(!race||race.over) return input;
+ // ligne : vise le centre, avec erreurs aléatoires
+ p.errT-=dt; if(p.errT<=0){p.errT=0.6+Math.random()*0.8; p.errLine=(Math.random()*2-1)*(Math.random()<0.12?1.6:0.7);}
+ const target=clamp(p.errLine,-1,1);
+ input.steer=clamp((target-r.line)*1.5,-1,1)*p.steer;
+ // freinage tardif parfois
+ const ahead=tr.obstacles.find(o=>o.x>r.x&&o.x<r.x+40&&Math.abs(o.line-r.line)<0.45);
+ input.brake=!!ahead&&Math.random()<(p.lateBrake?0.4:0.9);
+ // saut sur tremplin
+ const jmp=tr.jumps.find(j=>r.x>=j.x-6&&r.x<j.x);
+ input.jump=!!jmp;
+ // figures en l'air
+ if(!r.grounded&&r.airTime>=0.25&&!r.trick&&!p.trickPlanned){p.trickPlanned=true;
+  if(Math.random()<p.trick){const types=["spin","backflip","tailwhip"]; tryTrick(r,types[Math.floor(Math.random()*3)]);
+   if(Math.random()<p.crash){p.willCrash=true;}}}
+ if(r.grounded){ if(p.willCrash){p.willCrash=false; crashRider(tr,r,"reception");}
+  p.trickPlanned=false; }
+ // boost en ligne droite
+ input.boost=r.grounded&&r.boost>60&&Math.random()<p.boost&&!ahead;
+ // effet élastique discret ±5 % vs humain le plus proche
+ const ref=race.humans.reduce((best,h)=>{const d=Math.abs(h.progress-r.progress); return(!best||d<best.d)?{h,d}:best;},null);
+ let factor=p.speed*race.difficulty.aiSpeed;
+ if(ref){const gap=r.progress-ref.h.progress; const t=clamp(gap/race.difficulty.rbDist,-1,1);
+  factor*=1-t*race.difficulty.rbMax;}
+ r.ai.speedFactor=clamp(factor,0.9,1.12);
+ return input;
+}
+const DIFFICULTIES={
+ facile:{name:"Facile",aiSpeed:0.85,rbMax:0.08,rbDist:45,trickMult:0.5,crashMult:1.4,boostMult:1.25},
+ normal:{name:"Normal",aiSpeed:1.00,rbMax:0.05,rbDist:60,trickMult:1.0,crashMult:1.0,boostMult:1.00},
+ difficile:{name:"Difficile",aiSpeed:1.08,rbMax:0.03,rbDist:80,trickMult:1.3,crashMult:0.7,boostMult:0.80},
+};
+</script>
+<script>
+/* ---------- Rendu canvas 2D vue de côté ---------- */
+const canvas=$("gameCanvas"), ctx=canvas.getContext("2d");
+let viewW=0, viewH=0, dpr=1;
+function resizeCanvas(){dpr=Math.min(2,window.devicePixelRatio||1);
+ viewW=canvas.clientWidth||window.innerWidth; viewH=canvas.clientHeight||window.innerHeight;
+ canvas.width=viewW*dpr; canvas.height=viewH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);}
+window.addEventListener("resize",resizeCanvas);
+
+function drawRider(x,y,angle,r,scale){
+ ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(scale,scale);
+ if(r.invincible>0&&r.blink){ctx.globalAlpha=0.35;}
+ const suit=r.suit, frame=r.color;
+ // roues
+ ctx.strokeStyle="#1a1a1a"; ctx.lineWidth=3;
+ ctx.beginPath(); ctx.arc(-14,0,9,0,7); ctx.stroke();
+ ctx.beginPath(); ctx.arc(14,0,9,0,7); ctx.stroke();
+ // cadre
+ ctx.strokeStyle=frame; ctx.lineWidth=3.5; ctx.beginPath();
+ ctx.moveTo(-14,0); ctx.lineTo(-2,-12); ctx.lineTo(14,0); ctx.lineTo(4,-12); ctx.lineTo(-2,-12); ctx.stroke();
+ // guidon + selle
+ ctx.strokeStyle="#222"; ctx.lineWidth=2.5;
+ ctx.beginPath(); ctx.moveTo(4,-12); ctx.lineTo(10,-16); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(-2,-12); ctx.lineTo(-7,-15); ctx.stroke();
+ // coureur : jambes + buste + tête casquée
+ ctx.strokeStyle=suit; ctx.lineWidth=4; ctx.lineCap="round";
+ ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(-10,-2); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(2,-4); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(2,-24); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(2,-24); ctx.lineTo(9,-20); ctx.stroke();
+ ctx.fillStyle=suit; ctx.beginPath(); ctx.arc(12,-27,5.5,0,7); ctx.fill();
+ ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(13.5,-28,2,0,7); ctx.fill();
+ ctx.restore();
+}
+function drawScene(tr,riders,camX,ox,oy,w,h,now){
+ // ciel
+ const g=ctx.createLinearGradient(0,oy,0,oy+h);
+ g.addColorStop(0,tr.def.sky[0]); g.addColorStop(1,tr.def.sky[1]);
+ ctx.fillStyle=g; ctx.fillRect(ox,oy,w,h);
+ // soleil
+ ctx.fillStyle="rgba(255,220,120,.9)"; ctx.beginPath(); ctx.arc(ox+w-90,oy+46,26,0,7); ctx.fill();
+ // montagnes arrière (parallaxe)
+ ctx.fillStyle="rgba(20,33,61,.18)";
+ ctx.beginPath(); ctx.moveTo(ox,oy+h);
+ for(let i=0;i<=8;i++){ctx.lineTo(ox+i*w/8, oy+h*0.55-((i*37+camX*0.05)%90));}
+ ctx.lineTo(ox+w,oy+h); ctx.closePath(); ctx.fill();
+ const scale=h/340, groundY=oy+h*0.72;
+ // sol : polyline du tracé
+ ctx.beginPath(); ctx.moveTo(ox,oy+h);
+ const x0=Math.max(0,camX-40), x1=Math.min(tr.L,camX+w/6+80);
+ for(let x=x0;x<=x1;x+=4){const px=ox+(x-camX)*6, py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  ctx.lineTo(px,py);}
+ ctx.lineTo(ox+(x1-camX)*6,oy+h); ctx.closePath();
+ ctx.fillStyle=tr.def.ground; ctx.fill();
+ ctx.strokeStyle=tr.def.grass; ctx.lineWidth=4; ctx.beginPath();
+ for(let x=x0;x<=x1;x+=4){const px=ox+(x-camX)*6, py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  x===x0?ctx.moveTo(px,py):ctx.lineTo(px,py);} ctx.stroke();
+ // raccourci (pointillés + panneau)
+ ctx.strokeStyle="#FFC93C"; ctx.setLineDash([6,6]); ctx.lineWidth=2; ctx.beginPath();
+ const sx1=ox+(tr.scStart-camX)*6, sx2=ox+(tr.scEnd-camX)*6;
+ if(sx2>ox&&sx1<ox+w){ctx.moveTo(sx1,groundY-46); ctx.lineTo(sx2,groundY-46); ctx.stroke();}
+ ctx.setLineDash([]);
+ if(sx1>ox&&sx1<ox+w){ctx.fillStyle="#FFC93C"; ctx.font="bold 12px sans-serif"; ctx.fillText("RACCOURCI ↑ ligne haute",sx1,groundY-52);}
+ // tremplins
+ for(const j of tr.jumps){const px=ox+(j.x-camX)*6; if(px<ox-40||px>ox+w+40) continue;
+  const py=groundY-(trackHeight(tr,j.x)-trackHeight(tr,camX))*scale*3;
+  ctx.fillStyle="#8a5a2b"; ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+j.len*6,py-26); ctx.lineTo(px+j.len*6,py); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#FFC93C"; ctx.font="bold 11px sans-serif"; ctx.fillText("SAUT",px+4,py-32);}
+ // obstacles
+ for(const o of tr.obstacles){const px=ox+(o.x-camX)*6; if(px<ox-30||px>ox+w+30) continue;
+  const py=groundY-(trackHeight(tr,o.x)-trackHeight(tr,camX))*scale*3;
+  const off=(o.line)*26;
+  if(o.type==="arbre"){ctx.fillStyle="#5a3a22"; ctx.fillRect(px-3,py-34,6,34);
+   ctx.fillStyle="#2E8B57"; ctx.beginPath(); ctx.arc(px,py-42,16,0,7); ctx.fill();}
+  else if(o.type==="rocher"){ctx.fillStyle="#777"; ctx.beginPath(); ctx.arc(px,py-8,13,Math.PI,0); ctx.fill();}
+  else {ctx.fillStyle="#6b4423"; ctx.fillRect(px-14,py-10+off*0,28,10);}
+  ctx.fillStyle="rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px,py+2,16,4,0,0,7); ctx.fill();}
+ // checkpoints + arrivée
+ tr.cps.forEach((c,i)=>{const px=ox+(c-camX)*6; if(px<ox-20||px>ox+w+20) return;
+  const py=groundY-(trackHeight(tr,c)-trackHeight(tr,camX))*scale*3;
+  const last=i===tr.cps.length-1;
+  ctx.strokeStyle=last?"#FF6B1A":"#FFC93C"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px,py-52); ctx.stroke();
+  ctx.fillStyle=last?"#FF6B1A":"#FFC93C";
+  ctx.beginPath(); ctx.moveTo(px,py-52); ctx.lineTo(px+26,py-44); ctx.lineTo(px,py-36); ctx.closePath(); ctx.fill();
+  if(last){ctx.font="bold 13px sans-serif"; ctx.fillText("ARRIVÉE",px-26,py-60);}});
+ // coureurs (triés : les plus éloignés d'abord)
+ const sorted=[...riders].sort((a,b)=>a.y-b.y);
+ for(const r of sorted){
+  const px=ox+(r.x-camX)*6, py=groundY-(trackHeight(tr,r.x)-trackHeight(tr,camX))*scale*3 - r.y*scale*3 + r.line*26;
+  if(px<ox-60||px>ox+w+60) continue;
+  let angle=trackSlope(tr,r.x);
+  if(r.trick==="backflip") angle-=r.trickAngle*Math.PI/180;
+  else if(r.trick==="spin") angle+=0; // 360 : rotation vue de dessus, on l'indique par un halo
+  if(r.boosting){ctx.strokeStyle="rgba(255,201,60,.8)"; ctx.lineWidth=3;
+   ctx.beginPath(); ctx.moveTo(px-30,py); ctx.lineTo(px-14,py); ctx.stroke();
+   ctx.beginPath(); ctx.moveTo(px-38,py-6); ctx.lineTo(px-18,py-6); ctx.stroke();}
+  drawRider(px,py,angle,r,1);
+  if(r.trick==="spin"){ctx.strokeStyle="#FFC93C"; ctx.lineWidth=3;
+   ctx.beginPath(); ctx.arc(px,py-14,20,0,7); ctx.stroke();}
+  // nom + (IA)
+  ctx.fillStyle="#fff"; ctx.font="bold 11px sans-serif"; ctx.textAlign="center";
+  ctx.fillText(r.name+(r.isAI?" (IA)":""),px,py-44);
+  ctx.fillStyle=r.isHuman?"#FFC93C":"#fff";
+  if(r.crashed){ctx.fillStyle="#ff5a5a"; ctx.font="bold 13px sans-serif"; ctx.fillText("Aïe !",px,py-58);}
+  ctx.textAlign="left";
+ }
+ // fantôme (contre-la-montre)
+ if(race.ghost){const gx=race.ghostX(now); if(gx!=null){
+  const px=ox+(gx-camX)*6, py=groundY-(trackHeight(tr,gx)-trackHeight(tr,camX))*scale*3;
+  if(px>ox-40&&px<ox+w+40){ctx.globalAlpha=0.45; drawRider(px,py,trackSlope(tr,gx),{suit:"#fff",color:"#fff",invincible:0,blink:false},1); ctx.globalAlpha=1;
+   ctx.fillStyle="#fff"; ctx.font="bold 10px sans-serif"; ctx.textAlign="center"; ctx.fillText("FANTÔME",px,py-40); ctx.textAlign="left";}}}
+}
+function drawMinimap(tr,riders){
+ const m=$("minimap"); if(!m) return; const c=m.getContext("2d");
+ c.clearRect(0,0,150,26); c.strokeStyle="#fff"; c.lineWidth=2;
+ c.beginPath(); c.moveTo(4,20); c.lineTo(146,6); c.stroke();
+ for(const r of riders){const px=4+(r.x/tr.L)*142, py=20-(r.x/tr.L)*14;
+  c.fillStyle=r.isHuman?"#FFC93C":r.color; c.beginPath(); c.arc(px,py,4,0,7); c.fill();}
+}
+
+/* ---------- Moteur de course ---------- */
+let race=null;
+function startRace(cfg){
+ // cfg: {mode, track, seed, riders:[{rider,bike,color,isHuman,slot,aiProfile?}], difficulty, online?}
+ const tr=buildTrack(cfg.track,cfg.seed||Math.floor(Math.random()*1e9));
+ const riders=cfg.riders.map((d,i)=>{const r=makeRider(d,d.isHuman,i);
+  r.x=-i*4; r.line=(i%2?0.4:-0.4);
+  if(!d.isHuman){r.ai=Object.assign({speedFactor:1,errT:0,errLine:0,trickPlanned:false,willCrash:false,lateBrake:false},d.aiProfile||AI_PROFILES[i%3]);
+   r.ai.trick*=DIFFICULTIES[cfg.difficulty||"normal"].trickMult; r.ai.crash*=DIFFICULTIES[cfg.difficulty||"normal"].crashMult;}
+  return r;});
+ race={mode:cfg.mode,track:cfg.track,tr,riders,humans:riders.filter(r=>r.isHuman),
+  difficulty:DIFFICULTIES[cfg.difficulty||"normal"],time:0,state:"countdown",countT:3.2,over:false,
+  paused:false,lastT:0,results:null,online:cfg.online||null,
+  ghost:cfg.mode==="chrono"&&save.bestTimes[cfg.track.id]>0?{best:save.bestTimes[cfg.track.id]}:null,
+  ghostX(now){ if(!this.ghost) return null; const t=this.time; return Math.min(this.tr.L, this.tr.L*(t/this.ghost.best)); },
+  duoWait:0, firstFinished:null, onlineSent:false};
+ race._cfg=cfg;
+ if(cfg.mode==="duo"){race.duo=true;}
+ showScreen("raceScreen");
+ $("hudDuo").classList.add("hidden"); $("hudSingle").classList.remove("hidden");
+ $("divider").style.display="none";
+ if(race.duo) setupDuoHud();
+ resizeCanvas();
+ AudioSys.init(); AudioSys.resume(); AudioSys.startMusic();
+ updateHud(true);
+ requestAnimationFrame(raceLoop);
+}
+function raceLoop(ts){
+ if(!race) return;
+ const now=ts/1000; let dt=Math.min(0.05, race.lastT? now-race.lastT:0.016); race.lastT=now;
+ if(!race.paused){
+  if(race.state==="countdown"){
+   race.countT-=dt;
+   const n=Math.ceil(race.countT);
+   if(race.countT>0.2){ showCountdown(n>=1?String(n):""); if(n!==race._lastCount){race._lastCount=n; AudioSys.sfx("count");}}
+   else { showCountdown("GO !"); AudioSys.sfx("go"); race.state="racing"; race.time=0;
+    setTimeout(()=>{if(race) showCountdown("");},700); }
+  } else if(race.state==="racing"){
+   race.time+=dt;
+   for(const r of race.riders){
+    if(r.remote) continue; // position reçue par le réseau
+    const input=r.isHuman?getInputFor(r):aiInput(race.tr,r,dt,race);
+    updateRider(race.tr,r,dt,input,race.time);
+   }
+   // positions
+   updatePositions();
+   // fin de course
+   checkRaceEnd(dt);
+   // en ligne : envoi de la progression 10x/s
+   if(race.online) onlineTick(dt);
+  }
+ }
+ // rendu
+ drawRace(now);
+ updateHud(false);
+ if(race.state!=="over") requestAnimationFrame(raceLoop);
+}
+function updatePositions(){
+ const rs=race.riders;
+ const ordered=[...rs].sort((a,b)=>{
+  if(a.finished&&b.finished) return a.finishTime-b.finishTime;
+  if(a.finished) return -1; if(b.finished) return 1;
+  return b.progress-a.progress;});
+ ordered.forEach((r,i)=>r.place=i+1);
+}
+function checkRaceEnd(dt){
+ const humans=race.humans;
+ if(race.mode==="freeride"){
+  if(humans[0].finished||humans[0].x>=race.tr.L){finishRace();}
+  return;
+ }
+ if(race.duo){
+  const done=humans.filter(h=>h.finished);
+  if(done.length===1&&!race.firstFinished){race.firstFinished=done[0]; race.duoWait=30;
+   showWait(done[0].name+" est arrivé ! "+Math.ceil(race.duoWait)+" s pour l'autre…");}
+  if(done.length===1){race.duoWait-=dt; showWait(race.firstFinished.name+" est arrivé ! "+Math.ceil(race.duoWait)+" s pour l'autre…");
+   if(race.duoWait<=0){humans.forEach(h=>{if(!h.finished){h.dnf=true;h.finished=true;h.finishTime=null;}}); finishRace();}}
+  if(done.length===2) finishRace();
+  return;
+ }
+ if(race.online){
+  const me=humans[0];
+  if(me.finished&&!race.onlineWait){race.onlineWait=45;}
+  if(race.onlineWait!=null){race.onlineWait-=dt;
+   if(race.onlineWait<=0){race.riders.forEach(r=>{if(!r.finished){r.dnf=true;r.finished=true;r.finishTime=null;}}); finishRace();}
+   else if(race.riders.every(r=>r.finished)) finishRace();}
+  return;
+ }
+ const me=humans[0];
+ if(me.finished){ // on laisse 5 s aux IA pour le classement, puis fin
+  race._endT=(race._endT||0)+dt;
+  if(race._endT>4||race.riders.every(r=>r.finished)) finishRace();
+ }
+}
+function finishRace(){
+ if(!race||race.state==="over") return;
+ race.state="over"; race.over=true; hideWait(); AudioSys.stopMusic();
+ const me=race.humans[0];
+ const place=me.place||1;
+ const ordered=[...race.riders].sort((a,b)=>a.place-b.place);
+ let rewards=null;
+ if(race.mode!=="freeride"&&race.mode!=="online"){
+  rewards=applyRaceRewards(race.track,place,me.trickScore,
+   {finished:me.finished&&!me.dnf,backflips:me.backflips,tricksValidated:me.tricksValidated,crashes:me.crashes,place},race.mode);
+  if(me.finished&&!me.dnf){const best=save.bestTimes[race.track.id]||0;
+   if(!best||me.finishTime<best){save.bestTimes[race.track.id]=me.finishTime; persist();}}
+ } else if(race.mode==="online"&&race.online){
+  rewards=applyRaceRewards(race.track,place,me.trickScore,
+   {finished:me.finished&&!me.dnf,backflips:me.backflips,tricksValidated:me.tricksValidated,crashes:me.crashes,place},race.mode);
+  if(me.finished&&!me.dnf){const best=save.bestTimes[race.track.id]||0;
+   if(!best||me.finishTime<best){save.bestTimes[race.track.id]=me.finishTime; persist();}}
+  onlineSendResult(place,me);
+ }
+ race.results={ordered,place,rewards,me};
+ setTimeout(()=>showResults(),600);
+}
+function drawRace(now){
+ if(!race) return;
+ ctx.clearRect(0,0,viewW,viewH);
+ const q=save.settings.quality; // 0 basse, 1 moyenne, 2 haute, 3 auto(=2 ici)
+ if(race.duo){
+  const cam1=race.humans[0].x, cam2=race.humans[1].x;
+  drawScene(race.tr,race.riders,cam1,0,0,viewW/2,viewH,now);
+  drawScene(race.tr,race.riders,cam2,viewW/2,0,viewW/2,viewH,now);
+ } else {
+  const cam=race.humans[0].x;
+  const shake=race.humans[0].boosting?(Math.random()-0.5)*3:0;
+  drawScene(race.tr,race.riders,cam+shake,0,0,viewW,viewH,now);
+ }
+}
+function showCountdown(t){const el=$("countdown"); el.textContent=t; el.style.display=t?"block":"none";}
+function showTrickPopup(name,sub){const el=$("trickPopup"); el.innerHTML=name+(sub?"<small>"+sub+"</small>":"");
+ el.style.display="block"; clearTimeout(el._t); el._t=setTimeout(()=>el.style.display="none",1200);}
+function showCrash(){const el=$("crashText"); el.style.display="block"; setTimeout(()=>el.style.display="none",1000);}
+function showWait(t){const el=$("waitPanel"); el.textContent=t; el.style.display="block";}
+function hideWait(){$("waitPanel").style.display="none";}
+function updateHud(force){
+ if(!race) return;
+ const me=race.humans[0];
+ if(race.duo){ updateDuoHud(); return; }
+ $("hudTimer").textContent=race.mode==="freeride"?"Freeride":fmtTime(race.time);
+ const cpTotal=race.tr.cps.length;
+ $("hudCp").textContent="Checkpoint "+Math.min(me.cp+1,cpTotal)+"/"+cpTotal;
+ $("hudPos").textContent=POS_LABEL(me.place||1)+" / "+race.riders.length;
+ $("hudSpeed").textContent=Math.round(me.speed*3.6)+" km/h";
+ $("boostFill").style.width=clamp(me.boost,0,100)+"%";
+ drawMinimap(race.tr,race.riders);
+}
+</script>
+<script>
+/* ---------- Entrées : clavier, joystick, boutons, swipe, inclinaison ---------- */
+const inputState={p1:{steer:0,brake:false,boost:false,jump:false},p2:{steer:0,brake:false,boost:false,jump:false}};
+const keys={};
+window.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key)) e.preventDefault();
+ keys[e.key.toLowerCase()]=true;
+ if(!race||race.state!=="racing"||race.paused) return;
+ if(e.key==="1") tryTrick(race.humans[0],"spin");
+ if(e.key==="2") tryTrick(race.humans[0],"backflip");
+ if(e.key==="3") tryTrick(race.humans[0],"tailwhip");
+ if(race.duo){ if(e.key==="4") tryTrick(race.humans[1],"spin");
+  if(e.key==="5") tryTrick(race.humans[1],"backflip");
+  if(e.key==="6") tryTrick(race.humans[1],"tailwhip"); }
+});
+window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false;});
+function getInputFor(r){
+ if(!r.isHuman) return {steer:0,brake:false,boost:false,jump:false};
+ const idx=race.humans.indexOf(r), st=idx===1?inputState.p2:inputState.p1;
+ const inp={steer:st.steer,brake:st.brake,boost:st.boost,jump:st.jump};
+ st.jump=false; // saut = impulsion
+ // clavier
+ if(idx===0){
+  if(keys["arrowleft"]||keys["a"]) inp.steer=-1;
+  if(keys["arrowright"]||keys["d"]) inp.steer=1;
+  if(keys["arrowdown"]||keys["s"]) inp.brake=true;
+  if(keys[" "]) inp.jump=true;
+  if(keys["shift"]) inp.boost=true;
+ } else {
+  if(keys["a"]) inp.steer=-1; if(keys["d"]) inp.steer=1;
+  if(keys["s"]) inp.brake=true; if(keys["w"]) inp.jump=true; if(keys["e"]) inp.boost=true;
+ }
+ // inclinaison (solo uniquement, jamais en duel — un seul gyroscope)
+ if(save.settings.useGyro&&!race.duo&&window.DeviceOrientationEvent&&gyroTilt!=null)
+  inp.steer=clamp(gyroTilt*2.2*save.settings.sensitivity,-1,1);
+ return inp;
+}
+let gyroTilt=null;
+window.addEventListener("deviceorientation",e=>{ if(e.gamma!=null) gyroTilt=e.gamma/45; });
+// joystick (moitié gauche, zone du joueur en duo)
+function bindJoystick(zone,knob,state){
+ let active=false, id=null, cx=0;
+ const setKnob=(dx,dy)=>{knob.style.transform="translate("+dx+"px,"+dy+"px)";};
+ zone.addEventListener("pointerdown",e=>{active=true; id=e.pointerId; cx=e.clientX; zone.setPointerCapture(id);});
+ zone.addEventListener("pointermove",e=>{if(!active||e.pointerId!==id) return;
+  const dx=clamp(e.clientX-cx,-45,45); setKnob(dx,0);
+  state.steer=clamp(dx/45,-1,1)*save.settings.sensitivity;});
+ const end=e=>{if(e.pointerId!==id) return; active=false; state.steer=0; setKnob(0,0);};
+ zone.addEventListener("pointerup",end); zone.addEventListener("pointercancel",end);
+}
+function bindHold(btn,state,prop){
+ const on=e=>{e.preventDefault(); state[prop]=true;};
+ const off=e=>{e.preventDefault(); state[prop]=false;};
+ btn.addEventListener("pointerdown",on); btn.addEventListener("pointerup",off);
+ btn.addEventListener("pointerleave",off); btn.addEventListener("pointercancel",off);
+}
+bindJoystick($("joyZone"),$("joyKnob"),inputState.p1);
+bindHold($("btnBoost"),inputState.p1,"boost");
+bindHold($("btnBrake"),inputState.p1,"brake");
+$("btnJump").addEventListener("pointerdown",e=>{e.preventDefault(); inputState.p1.jump=true;});
+// swipe de figures sur la moitié droite (hors boutons)
+let swipeStart=null;
+canvas.addEventListener("pointerdown",e=>{swipeStart={x:e.clientX,y:e.clientY};});
+canvas.addEventListener("pointerup",e=>{ if(!swipeStart||!race||race.state!=="racing") return;
+ const dx=e.clientX-swipeStart.x, dy=e.clientY-swipeStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
+ const me=race.humans[0];
+ if(Math.max(adx,ady)<40){swipeStart=null; return;}
+ if(adx>ady) tryTrick(me,"spin");
+ else if(dy>0) tryTrick(me,"backflip");
+ else tryTrick(me,"tailwhip");
+ swipeStart=null;});
+// gaucher / droitier
+function applyHandedness(){
+ const lh=save.settings.leftHanded;
+ $("joyZone").classList.toggle("right",lh);
+ $("btns").classList.toggle("left",lh);
+}
+
+/* ---------- HUD 2 joueurs (Étape 4) ---------- */
+function setupDuoHud(){
+ $("hudSingle").classList.add("hidden"); $("hudDuo").classList.remove("hidden");
+ $("divider").style.display="block";
+ const mk=(idx,me)=>`<div class="hud" style="top:calc(8px + var(--sat));${idx===0?"left:8px":"right:8px"};text-align:${idx===0?"left":"right"}">
+   <span class="box" id="duoTimer${idx}">0:00.00</span> <span class="box">J${idx+1} — ${me.name}</span><br>
+   <span class="box" id="duoPos${idx}">1er / 4</span> <span class="box" id="duoCp${idx}">1/9</span><br>
+   <span class="box" id="duoSpeed${idx}">0 km/h</span></div>
+  <div class="boostWrap" style="position:absolute;bottom:calc(10px + var(--sab));${idx===0?"left:8px":"right:8px"};width:44%">
+   <div class="lbl" style="font-size:10px;color:var(--jaune);font-weight:800">BOOST J${idx+1}</div>
+   <div style="height:12px;background:rgba(0,0,0,.55);border:2px solid var(--jaune);border-radius:8px;overflow:hidden">
+   <div id="duoBoost${idx}" style="height:100%;width:25%;background:var(--jaune)"></div></div></div>
+  <div class="joyZone" id="duoJoy${idx}" style="position:absolute;bottom:calc(46px + var(--sab));${idx===0?"left:10px":"right:10px"};width:96px;height:96px;pointer-events:auto">
+   <div style="position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)"></div>
+   <div id="duoKnob${idx}" style="position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid #fff"></div></div>
+  <div class="btns" style="position:absolute;bottom:calc(46px + var(--sab));${idx===0?"right:10px":"left:10px"};display:flex;gap:8px;pointer-events:auto">
+   <button class="rbtn" id="duoBrake${idx}" style="width:52px;height:52px;font-size:10px;background:#c0392b">FREIN</button>
+   <button class="rbtn" id="duoJump${idx}" style="width:52px;height:52px;font-size:10px;background:var(--vert)">SAUT</button>
+   <button class="rbtn" id="duoBoostBtn${idx}" style="width:52px;height:52px;font-size:10px;background:var(--jaune);color:var(--nuit)">BOOST</button></div>
+  <div id="duoTrick${idx}" style="position:absolute;top:32%;${idx===0?"left:25%":"left:75%"};transform:translateX(-50%);font-size:22px;color:var(--jaune);font-weight:800;display:none;text-shadow:0 2px 3px #000"></div>`;
+ $("half1").innerHTML=mk(0,race.humans[0]); $("half2").innerHTML=mk(1,race.humans[1]);
+ for(let i=0;i<2;i++){const st=i===0?inputState.p1:inputState.p2;
+  bindJoystick($("duoJoy"+i),$("duoKnob"+i),st);
+  bindHold($("duoBoostBtn"+i),st,"boost"); bindHold($("duoBrake"+i),st,"brake");
+  $("duoJump"+i).addEventListener("pointerdown",e=>{e.preventDefault(); st.jump=true;});}
+}
+function updateDuoHud(){
+ if(!race||!race.duo) return;
+ for(let i=0;i<2;i++){const me=race.humans[i]; if(!me) continue;
+  const t=$("duoTimer"+i); if(!t) return;
+  t.textContent=fmtTime(race.time);
+  $("duoPos"+i).textContent=POS_LABEL(me.place||1)+" / 4";
+  $("duoCp"+i).textContent=Math.min(me.cp+1,race.tr.cps.length)+"/"+race.tr.cps.length;
+  $("duoSpeed"+i).textContent=Math.round(me.speed*3.6)+" km/h";
+  $("duoBoost"+i).style.width=clamp(me.boost,0,100)+"%";}
+}
+
+/* ---------- Pause (Étape 3 : vraie pause + auto-pause) ---------- */
+function setPaused(p){
+ if(!race||race.state==="over") return;
+ race.paused=p;
+ if(p){showScreen("pauseScreen");} else {showScreen("raceScreen"); race.lastT=0;}
+}
+$("pauseBtn").addEventListener("click",()=>setPaused(true));
+$("btnResume").addEventListener("click",()=>setPaused(false));
+$("btnRestart").addEventListener("click",()=>{const cfg=race._cfg; race=null; startRace(cfg);});
+$("btnPauseSettings").addEventListener("click",()=>{showScreen("settingsScreen");});
+$("btnQuitRace").addEventListener("click",()=>{race=null; AudioSys.stopMusic(); showScreen("menuScreen"); refreshMenu();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&race&&race.state==="racing"&&!race.paused) setPaused(true);});
+
+/* ---------- Résultats ---------- */
+function showResults(){
+ const res=race.results; if(!res) return;
+ const rw=res.rewards, me=res.me;
+ let html="<table class='res'><tr><th>#</th><th>Coureur</th><th>Temps</th><th>Figures</th></tr>";
+ for(const r of res.ordered){
+  html+="<tr class='"+(r===me?"me":"")+"'><td>"+POS_LABEL(r.place)+"</td><td>"+r.name+(r.isAI?" (IA)":"")+(r.dnf?" — DNF":"")+"</td><td>"+(r.finishTime?fmtTime(r.finishTime):"—")+"</td><td>"+r.trickScore+" pts</td></tr>";}
+ html+="</table>";
+ if(race.mode==="freeride"){html+="<p style='margin-top:10px'>Descente libre — score de figures : <b>"+me.trickScore+" pts</b>. Pas de chrono, pas d'argent.</p>";}
+ else if(rw){html+="<p style='margin-top:10px'>Points de place : <b>"+rw.placePts+"</b> + figures "+me.trickScore+" = <b>"+rw.total+" pts</b><br>"+
+  "Argent gagné : <b>"+rw.money+" ¤</b> • XP : +"+rw.xp+"<br>"+
+  "Niveau : <b>"+rw.newLevel+"</b>"+(rw.levelUp?" — niveau supérieur ! 🎉":"")+"<br>"+
+  "Étoiles sur la piste : <span class='starsBig'>"+"★".repeat(rw.stars)+"☆".repeat(3-rw.stars)+"</span></p>";
+  if(rw.unlocked.length) html+="<p>🔓 Piste débloquée : <b>"+rw.unlocked.map(t=>t.name).join(", ")+"</b> !</p>";
+  for(const c of rw.cupsWon) html+="<p>🏆 Coupe gagnée : <b>"+c.name+"</b> — +300 ¤ !</p>";
+  for(const a of rw.newAch) html+="<p>🎖 Succès débloqué : <b>"+a.name+"</b> — +"+a.reward+" ¤</p>";
+  if(rw.dailyDone) html+="<p>📅 Défi du jour réussi : <b>"+rw.dailyName+"</b> — +100 ¤ et +50 XP !</p>";}
+ if(race.duo){const j2=race.humans[1];
+  html+="<p style='margin-top:10px'>Duel : <b>"+(me.place<j2.place?me.name+" gagne le duel !":j2.place<me.place?j2.name+" gagne le duel !":"Égalité !")+"</b><br>"+
+  "J2 — "+j2.name+" : "+POS_LABEL(j2.place)+" / 4, "+j2.trickScore+" pts de figures.</p>";}
+ $("resultsPanel").innerHTML=html;
+ const idx=TRACKS.findIndex(t=>t.id===race.track.id);
+ $("btnNextTrack").style.display=(idx>=0&&idx+1<TRACKS.length&&save.unlockedTracks.includes(TRACKS[idx+1].id))?"":"none";
+ showScreen("resultsScreen");
+}
+$("btnReplay").addEventListener("click",()=>{const cfg=race._cfg; race=null; startRace(cfg);});
+$("btnNextTrack").addEventListener("click",()=>{const idx=TRACKS.findIndex(t=>t.id===race.track.id);
+ const cfg=race._cfg; cfg.track=TRACKS[idx+1]; race=null; startRace(cfg);});
+$("btnToMenu").addEventListener("click",()=>{race=null; showScreen("menuScreen"); refreshMenu();});
+</script>
+<script>
+/* ---------- Navigation des écrans ---------- */
+const SCREENS=["splashScreen","menuScreen","modeScreen","trackScreen","riderScreen","loadingScreen","raceScreen","pauseScreen","resultsScreen","garageScreen","shopScreen","progScreen","settingsScreen","onlineScreen","lobbyScreen","boardScreen"];
+function showScreen(id){for(const s of SCREENS) $(s).classList.toggle("active",s===id);
+ if(id==="raceScreen") resizeCanvas();}
+document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{showScreen(b.dataset.back); if(b.dataset.back==="menuScreen") refreshMenu();}));
+
+/* ---------- Splash + menu ---------- */
+$("sigPhoto").src="data:image/jpeg;base64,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";
+(function splash(){let p=0; const iv=setInterval(()=>{p+=8; $("loadingFill").style.width=Math.min(100,p)+"%";
+ $("tipText").textContent=TIPS[Math.floor(p/25)%TIPS.length];
+ if(p>=100){clearInterval(iv); showScreen("menuScreen"); refreshMenu(); AudioSys.init();}},120);})();
+function refreshMenu(){
+ $("menuMoney").textContent=save.money+" ¤";
+ const lv=levelFromXp(save.xp);
+ $("menuLevel").textContent="Niveau "+lv.lvl+" — "+save.xp+" XP ("+lv.xpInto+"/"+lv.xpNeed+" vers le niveau "+(lv.lvl+1)+")";
+ const dc=dailyChallenge();
+ $("menuDaily").textContent="📅 Défi du jour : "+dc.name+(save.dailyClaimed?" — réussi ✓":" — +100 ¤ et +50 XP");
+ $("trackMoney")&&($("trackMoney").textContent=save.money+" ¤");
+}
+$("btnPlay").addEventListener("click",()=>showScreen("modeScreen"));
+$("btnGarage").addEventListener("click",()=>{renderGarage(); showScreen("garageScreen");});
+$("btnShop").addEventListener("click",()=>{renderShop(); showScreen("shopScreen");});
+$("btnProg").addEventListener("click",()=>{renderProg(); showScreen("progScreen");});
+$("btnOnline").addEventListener("click",()=>{renderOnline(); showScreen("onlineScreen");});
+$("btnSettings").addEventListener("click",()=>{renderSettings(); showScreen("settingsScreen");});
+$("btnQuit").addEventListener("click",()=>{document.body.innerHTML="<div style='display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:10px'><h1>CIME <span style='color:var(--jaune)'>RUSH</span></h1><p>Merci d'avoir joué ! Tu peux fermer cet onglet.</p></div>";});
+
+/* ---------- Choix du mode / piste / coureur ---------- */
+let sel={mode:"solo",track:TRACKS[0],riderIdx:RIDERS.findIndex(r=>r.id===save.selectedRiderId),
+ bikeIdx:BIKES.findIndex(b=>b.id===save.selectedBikeId),colorIdx:COLORS.findIndex(c=>c.id===save.selectedColorId),
+ p2Turn:false,p2RiderIdx:0,p2BikeIdx:0,p2ColorIdx:0};
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+ sel.mode=b.dataset.mode; sel.p2Turn=false;
+ if(sel.mode==="online"){renderOnline(); showScreen("onlineScreen"); return;}
+ renderTracks(); showScreen("trackScreen");}));
+function renderTracks(){
+ $("trackMoney").textContent=save.money+" ¤";
+ const wrap=$("trackCards"); wrap.innerHTML="";
+ TRACKS.forEach(t=>{const unlocked=save.unlockedTracks.includes(t.id);
+  const best=save.bestTimes[t.id]||0, stars=save.stars[t.id]||0;
+  const card=document.createElement("div"); card.className="card"+(unlocked?"":" locked")+(sel.track.id===t.id?" sel":"");
+  card.innerHTML=(unlocked?"":"<span class='lock'>🔒</span>")+
+   "<div class='thumb' style='background:linear-gradient(160deg,"+t.sky[0]+","+t.sky[1]+")'>"+({foret:"🌲",montagne:"⛰️",canyon:"🏜️",neige:"❄️",volcan:"🌋",station:"🌿"})[t.id]+"</div>"+
+   "<h3>"+t.name+"</h3><div class='stars'>"+"★".repeat(t.stars)+"☆".repeat(5-t.stars)+"</div>"+
+   "<div class='meta'>"+t.len+" m • "+SURFACE_NAMES[t.surface]+"<br>"+t.weather+"<br>"+
+   "Meilleur temps : "+fmtTime(best)+"<br>Étoiles : "+"★".repeat(stars)+"☆".repeat(3-stars)+"<br>"+
+   "<i>Raccourci : "+t.shortcut.label+"</i></div>";
+  card.addEventListener("click",()=>{if(!unlocked) return; sel.track=t; renderTracks(); sel.riderIdx=RIDERS.findIndex(r=>r.id===save.selectedRiderId);
+   sel.bikeIdx=BIKES.findIndex(b=>b.id===save.selectedBikeId); sel.colorIdx=COLORS.findIndex(c=>c.id===save.selectedColorId);
+   renderRiderScreen(); showScreen("riderScreen");});
+  wrap.appendChild(card);});
+}
+function barsHTML(stats){return ["Vitesse","Maniabilité","Figures","Stabilité"].map((l,i)=>{
+ const v=[stats.vitesse,stats.maniabilite,stats.figures,stats.stabilite][i];
+ const cls=v>=4?"":v===3?"mid":"low";
+ return "<span>"+l+"</span><span class='bar'><i class='"+cls+"' style='width:"+(v*20)+"%'></i></span>";}).join("");}
+function renderRiderScreen(){
+ const p2=sel.p2Turn;
+ $("riderTitle").textContent=p2?"Joueur 2 — choisis ton coureur et ton vélo":"Choisis ton coureur et ton vélo";
+ const ri=p2?sel.p2RiderIdx:sel.riderIdx, bi=p2?sel.p2BikeIdx:sel.bikeIdx, ci=p2?sel.p2ColorIdx:sel.colorIdx;
+ const rider=RIDERS[ri], bike=BIKES[bi], col=COLORS[ci];
+ $("riderName").textContent=rider.name; $("riderDesc").textContent=rider.desc;
+ $("riderSuit").textContent="Tenue : "+rider.suit;
+ $("bikeName").textContent=bike.name;
+ $("bikePrice").textContent=bike.price===0?"Possédé":(save.ownedBikes.includes(bike.id)?"Possédé":bike.price+" ¤");
+ $("riderBars").innerHTML=barsHTML(rider.stats);
+ $("bikeBars").innerHTML=barsHTML(bike.stats);
+ $("totalBars").innerHTML=barsHTML(combineStats(rider,bike));
+ const sw=$("colorSwatches"); sw.innerHTML="";
+ COLORS.forEach((c,i)=>{const owned=save.ownedColors.includes(c.id);
+  const d=document.createElement("div"); d.className="swatch"+(i===ci?" sel":"");
+  d.style.background=c.hex; d.title=c.name+(owned?"":" — "+c.price+" ¤");
+  if(!owned) d.innerHTML="<span class='price'>"+c.price+" ¤</span>";
+  d.addEventListener("click",()=>{ if(p2){sel.p2ColorIdx=i;} else {sel.colorIdx=i;} renderRiderScreen();});
+  sw.appendChild(d);});
+ $("colorInfo").textContent="Couleur : "+col.name+(save.ownedColors.includes(col.id)?" — possédée":" — "+col.price+" ¤ (achetée au départ si tu as assez)");
+ $("riderMoney").textContent=save.money+" ¤";
+ $("btnGo").textContent=p2?"C'est parti pour le duel !":"C'est parti !";
+}
+function cycle(arr,idx,dir,skip){let n=idx; do{n=(n+dir+arr.length)%arr.length;}while(skip&&skip(arr[n])); return n;}
+$("riderPrev").addEventListener("click",()=>{sel.p2Turn?sel.p2RiderIdx=cycle(RIDERS,sel.p2RiderIdx,-1,r=>r.id===RIDERS[sel.riderIdx].id):sel.riderIdx=cycle(RIDERS,sel.riderIdx,-1); renderRiderScreen();});
+$("riderNext").addEventListener("click",()=>{sel.p2Turn?sel.p2RiderIdx=cycle(RIDERS,sel.p2RiderIdx,1,r=>r.id===RIDERS[sel.riderIdx].id):sel.riderIdx=cycle(RIDERS,sel.riderIdx,1); renderRiderScreen();});
+$("bikePrev").addEventListener("click",()=>{sel.p2Turn?sel.p2BikeIdx=cycle(BIKES,sel.p2BikeIdx,-1):sel.bikeIdx=cycle(BIKES,sel.bikeIdx,-1); renderRiderScreen();});
+$("bikeNext").addEventListener("click",()=>{sel.p2Turn?sel.p2BikeIdx=cycle(BIKES,sel.p2BikeIdx,1):sel.bikeIdx=cycle(BIKES,sel.bikeIdx,1); renderRiderScreen();});
+$("btnGo").addEventListener("click",()=>{
+ if(sel.p2Turn){ // fin du choix J2 : on lance le duel
+  const r1=RIDERS[sel.riderIdx], b1=BIKES[sel.bikeIdx], c1=COLORS[sel.colorIdx];
+  const r2=RIDERS[sel.p2RiderIdx], b2=BIKES[sel.p2BikeIdx], c2=COLORS[sel.p2ColorIdx];
+  save.selectedRiderId=r1.id; save.selectedBikeId=b1.id; save.selectedColorId=c1.id; persist();
+  const rest=RIDERS.filter(r=>r.id!==r1.id&&r.id!==r2.id);
+  launchRace({mode:"duo",track:sel.track,riders:[
+   {rider:r1,bike:b1,color:c1,isHuman:true,applyParts:true},
+   {rider:r2,bike:b2,color:c2,isHuman:true},
+   {rider:rest[0],bike:BIKES[0],color:COLORS[0],isHuman:false},
+   {rider:rest[1],bike:BIKES[0],color:COLORS[1],isHuman:false},
+  ]});
+  return;
+ }
+ const rider=RIDERS[sel.riderIdx], bike=BIKES[sel.bikeIdx], col=COLORS[sel.colorIdx];
+ // achats éventuels au départ (vélo / couleur)
+ if(!save.ownedBikes.includes(bike.id)){ if(save.money<bike.price){alert("Pas assez d'argent pour ce vélo ("+bike.price+" ¤)."); return;}
+  save.money-=bike.price; save.ownedBikes.push(bike.id); }
+ if(!save.ownedColors.includes(col.id)){ if(save.money<col.price){alert("Pas assez d'argent pour cette couleur ("+col.price+" ¤)."); return;}
+  save.money-=col.price; save.ownedColors.push(col.id); }
+ save.selectedRiderId=rider.id; save.selectedBikeId=bike.id; save.selectedColorId=col.id; persist();
+ if(sel.mode==="duo"){ // tour du Joueur 2 (coureur du J1 exclu, pas d'achat)
+  sel.p2Turn=true;
+  sel.p2RiderIdx=cycle(RIDERS,0,1,r=>r.id===rider.id);
+  sel.p2BikeIdx=0; sel.p2ColorIdx=0; renderRiderScreen(); return;
+ }
+ const others=RIDERS.filter(r=>r.id!==rider.id);
+ const riders=[{rider,bike,color:col,isHuman:true,applyParts:true}];
+ if(sel.mode==="solo") others.forEach((r,i)=>riders.push({rider:r,bike:BIKES[i%BIKES.length],color:COLORS[i%COLORS.length],isHuman:false}));
+ launchRace({mode:sel.mode,track:sel.track,riders});
+});
+function launchRace(cfg){
+ cfg.difficulty=cfg.difficulty||save.settings.diff||"normal";
+ cfg._cfg=cfg;
+ showScreen("loadingScreen"); $("loadTrackName").textContent=cfg.track.name;
+ $("loadTip").textContent="💡 "+TIPS[Math.floor(Math.random()*TIPS.length)];
+ let p=0; const iv=setInterval(()=>{p+=10; $("loadingFill2").style.width=Math.min(100,p)+"%";
+  if(p>=100){clearInterval(iv); startRace(cfg);}},90);
+}
+</script>
+<script>
+/* ---------- Garage / Boutique / Progression / Réglages ---------- */
+function renderGarage(){
+ $("garageMoney").textContent=save.money+" ¤";
+ let h="<h3>Vélos</h3>";
+ for(const b of BIKES){const owned=save.ownedBikes.includes(b.id), chosen=save.selectedBikeId===b.id;
+  h+="<div class='listline'><span><b>"+b.name+"</b> — "+b.desc+"<br><span class='small'>Vit "+b.stats.vitesse+" • Man "+b.stats.maniabilite+" • Fig "+b.stats.figures+" • Stab "+b.stats.stabilite+"</span></span><span>"+
+   (chosen?"<span class='badge green'>Choisi</span>":owned?"<button class='btn small secondary' data-bike='"+b.id+"'>Choisir</button>":"<button class='btn small' data-buy-bike='"+b.id+"'>"+b.price+" ¤</button>")+"</span></div>";}
+ h+="<h3>Couleurs</h3><div class='swatches' style='justify-content:flex-start'>";
+ for(const c of COLORS){const owned=save.ownedColors.includes(c.id);
+  h+="<div class='swatch"+(save.selectedColorId===c.id?" sel":"")+"' style='background:"+c.hex+"' data-color='"+c.id+"' title='"+c.name+(owned?"":" — "+c.price+" ¤")+"'>"+(owned?"":"<span class='price'>"+c.price+" ¤</span>")+"</div>";}
+ h+="</div><h3>Pièces équipées</h3>";
+ for(const p of PARTS) h+="<div class='listline'><span>"+p.name+" — niveau "+save.parts[p.id]+"/3</span><span class='small'>"+p.desc+"</span></div>";
+ h+="<p class='small' style='margin-top:8px'>Casque : "+HELMETS.find(x=>x.id===save.helmet).name+" • Tenue : "+OUTFITS.find(x=>x.id===save.outfit).name+" (voir Boutique).</p>";
+ $("garagePanel").innerHTML=h;
+ $("garagePanel").querySelectorAll("[data-bike]").forEach(b=>b.addEventListener("click",()=>{save.selectedBikeId=b.dataset.bike; persist(); renderGarage();}));
+ $("garagePanel").querySelectorAll("[data-buy-bike]").forEach(b=>b.addEventListener("click",()=>{
+  const bike=BIKES.find(x=>x.id===b.dataset.buyBike);
+  if(save.money<bike.price){alert("Pas assez d'argent."); return;}
+  save.money-=bike.price; save.ownedBikes.push(bike.id); save.selectedBikeId=bike.id; persist(); renderGarage();}));
+ $("garagePanel").querySelectorAll("[data-color]").forEach(d=>d.addEventListener("click",()=>{
+  const c=COLORS.find(x=>x.id===d.dataset.color);
+  if(!save.ownedColors.includes(c.id)){ if(save.money<c.price){alert("Pas assez d'argent."); return;}
+   save.money-=c.price; save.ownedColors.push(c.id); }
+  save.selectedColorId=c.id; persist(); renderGarage();}));
+}
+function renderShop(){
+ $("shopMoney").textContent=save.money+" ¤";
+ let h="<h3>Pièces — effets réels en course (Joueur 1)</h3>";
+ for(const p of PARTS){const lvl=save.parts[p.id];
+  h+="<div class='listline'><span><b>"+p.name+"</b> — niveau "+lvl+"/3<br><span class='small'>"+p.desc+"</span></span><span>"+
+   (lvl>=3?"<span class='badge green'>Max</span>":"<button class='btn small' data-part='"+p.id+"'>Améliorer — "+p.prices[lvl]+" ¤</button>")+"</span></div>";}
+ h+="<h3>Casques (cosmétique)</h3>";
+ for(const c of HELMETS){const owned=save.helmetsOwned.includes(c.id);
+  h+="<div class='listline'><span><b>"+c.name+"</b></span><span>"+
+   (save.helmet===c.id?"<span class='badge green'>Équipé</span>":owned?"<button class='btn small secondary' data-helmet='"+c.id+"'>Équiper</button>":"<button class='btn small' data-buy-helmet='"+c.id+"'>"+c.price+" ¤</button>")+"</span></div>";}
+ h+="<h3>Tenues (cosmétique)</h3>";
+ for(const c of OUTFITS){const owned=save.outfitsOwned.includes(c.id);
+  h+="<div class='listline'><span><b>"+c.name+"</b></span><span>"+
+   (save.outfit===c.id?"<span class='badge green'>Équipée</span>":owned?"<button class='btn small secondary' data-outfit='"+c.id+"'>Équiper</button>":"<button class='btn small' data-buy-outfit='"+c.id+"'>"+c.price+" ¤</button>")+"</span></div>";}
+ $("shopPanel").innerHTML=h;
+ $("shopPanel").querySelectorAll("[data-part]").forEach(b=>b.addEventListener("click",()=>{
+  const p=PARTS.find(x=>x.id===b.dataset.part), price=p.prices[save.parts[p.id]];
+  if(save.money<price){alert("Pas assez d'argent."); return;}
+  save.money-=price; save.parts[p.id]++; persist(); renderShop();}));
+ $("shopPanel").querySelectorAll("[data-buy-helmet]").forEach(b=>b.addEventListener("click",()=>{
+  const c=HELMETS.find(x=>x.id===b.dataset.buyHelmet);
+  if(save.money<c.price){alert("Pas assez d'argent."); return;}
+  save.money-=c.price; save.helmetsOwned.push(c.id); save.helmet=c.id; persist(); renderShop();}));
+ $("shopPanel").querySelectorAll("[data-helmet]").forEach(b=>b.addEventListener("click",()=>{save.helmet=b.dataset.helmet; persist(); renderShop();}));
+ $("shopPanel").querySelectorAll("[data-buy-outfit]").forEach(b=>b.addEventListener("click",()=>{
+  const c=OUTFITS.find(x=>x.id===b.dataset.buyOutfit);
+  if(save.money<c.price){alert("Pas assez d'argent."); return;}
+  save.money-=c.price; save.outfitsOwned.push(c.id); save.outfit=c.id; persist(); renderShop();}));
+ $("shopPanel").querySelectorAll("[data-outfit]").forEach(b=>b.addEventListener("click",()=>{save.outfit=b.dataset.outfit; persist(); renderShop();}));
+}
+function renderProg(){
+ const lv=levelFromXp(save.xp), dc=dailyChallenge();
+ let h="<div class='listline'><span><b>Niveau "+lv.lvl+"</b> (max 20)</span><span>"+lv.xpInto+" / "+lv.xpNeed+" XP</span></div>";
+ h+="<div class='listline'><span>Argent</span><span><b>"+save.money+" ¤</b></span></div>";
+ h+="<div class='listline'><span>Étoiles totales</span><span><b>"+totalStars()+" / 18</b></span></div>";
+ h+="<div class='listline'><span>Victoires</span><span><b>"+save.totalWins+"</b></span></div>";
+ h+="<div class='listline'><span>Figures validées</span><span><b>"+save.totalTricks+"</b></span></div>";
+ h+="<h3>📅 Défi du jour</h3><div class='listline'><span>"+dc.name+"</span><span>"+(save.dailyClaimed?"<span class='badge green'>Réussi ✓</span>":"<span class='badge'>+100 ¤ et +50 XP</span>")+"</span></div>";
+ h+="<h3>🏆 Coupes (300 ¤ par coupe gagnée)</h3>";
+ for(const cup of CUPS){const visible=totalStars()>=cup.starsRequired;
+  h+="<div class='listline'><span><b>"+cup.name+"</b><br><span class='small'>"+cup.tracks.map(t=>TRACKS.find(x=>x.id===t).name+" : "+(save.bestPlacePoints[t]||0)+" pts").join(" • ")+"</span></span><span>"+
+   (save.cupsWon.includes(cup.id)?"<span class='badge green'>Gagnée ✓</span>":visible?"<span class='badge'>En cours</span>":"<span class='badge grey'>"+cup.starsRequired+" étoiles pour voir</span>")+"</span></div>";}
+ h+="<h3>🎖 Succès</h3>";
+ for(const a of ACHIEVEMENTS){const got=save.achievements.includes(a.id);
+  h+="<div class='listline'><span><b>"+a.name+"</b> — "+a.desc+"</span><span>"+(got?"<span class='badge green'>Débloqué ✓</span>":"<span class='badge'>+"+a.reward+" ¤</span>")+"</span></div>";}
+ h+="<h3>⭐ Étoiles par piste</h3>";
+ for(const t of TRACKS){const s=save.stars[t.id]||0;
+  h+="<div class='listline'><span>"+t.name+"</span><span class='starsBig' style='font-size:18px'>"+"★".repeat(s)+"☆".repeat(3-s)+"</span></div>";}
+ $("progPanel").innerHTML=h;
+}
+function renderSettings(){
+ const s=save.settings;
+ $("settingsPanel").innerHTML=
+ "<label class='set'><span>Direction : joystick / inclinaison</span><select id='setGyro'><option value='0'"+(s.useGyro?"":" selected")+">Joystick</option><option value='1'"+(s.useGyro?" selected":"")+">Inclinaison</option></select></label>"+
+ "<label class='set'><span>Sensibilité</span><input type='range' id='setSens' min='0.5' max='2' step='0.1' value='"+s.sensitivity+"'></label>"+
+ "<label class='set'><span>Gaucher / droitier</span><select id='setHand'><option value='0'"+(s.leftHanded?"":" selected")+">Droitier</option><option value='1'"+(s.leftHanded?" selected":"")+">Gaucher</option></select></label>"+
+ "<label class='set'><span>Volume musique</span><input type='range' id='setMusic' min='0' max='1' step='0.1' value='"+s.musicVolume+"'></label>"+
+ "<label class='set'><span>Volume effets</span><input type='range' id='setSfx' min='0' max='1' step='0.1' value='"+s.sfxVolume+"'></label>"+
+ "<label class='set'><span>Volume général</span><input type='range' id='setMaster' min='0' max='1' step='0.1' value='"+s.masterVolume+"'></label>"+
+ "<label class='set'><span>Vibration</span><select id='setVib'><option value='1'"+(s.vibration?" selected":"")+">Oui</option><option value='0'"+(s.vibration?"":" selected")+">Non</option></select></label>"+
+ "<label class='set'><span>Qualité graphique</span><select id='setQuality'><option value='0'"+(s.quality===0?" selected":"")+">Basse</option><option value='1'"+(s.quality===1?" selected":"")+">Moyenne</option><option value='2'"+(s.quality===2?" selected":"")+">Haute</option><option value='3'"+(s.quality===3?" selected":"")+">Auto</option></select></label>"+
+ "<label class='set'><span>Difficulté IA</span><select id='setDiff'><option value='facile'"+(s.diff==="facile"?" selected":"")+">Facile</option><option value='normal'"+(!s.diff||s.diff==="normal"?" selected":"")+">Normal</option><option value='difficile'"+(s.diff==="difficile"?" selected":"")+">Difficile</option></select></label>"+
+ "<p class='small' style='margin-top:10px'>Sauvegarde locale sur cet appareil. Qualité Auto : le jeu adapte la résolution si ça rame.</p>";
+ const bind=(id,fn)=>{$(id).addEventListener("change",e=>{fn(e.target.value); persist(); AudioSys.applyVolumes(); applyHandedness();});};
+ bind("setGyro",v=>save.settings.useGyro=v==="1");
+ bind("setSens",v=>save.settings.sensitivity=parseFloat(v));
+ bind("setHand",v=>save.settings.leftHanded=v==="1");
+ bind("setMusic",v=>save.settings.musicVolume=parseFloat(v));
+ bind("setSfx",v=>save.settings.sfxVolume=parseFloat(v));
+ bind("setMaster",v=>save.settings.masterVolume=parseFloat(v));
+ bind("setVib",v=>save.settings.vibration=v==="1");
+ bind("setQuality",v=>save.settings.quality=parseInt(v));
+ bind("setDiff",v=>save.settings.diff=v);
+}
+applyHandedness();
+</script>
+<script>
+/* ---------- En ligne (Étape 6, via le serveur Node du dossier) ---------- */
+const Online={ws:null,code:null,playerId:null,room:null,myPseudo:"",trackVotes:{},ready:false,
+ connect(){return new Promise((res,rej)=>{
+  if(this.ws&&this.ws.readyState===1) return res();
+  const proto=location.protocol==="https:"?"wss":"ws";
+  this.ws=new WebSocket(proto+"://"+location.host);
+  this.ws.onopen=()=>res();
+  this.ws.onerror=()=>rej(new Error("Connexion impossible"));
+  this.ws.onmessage=(e)=>{try{this.onMsg(JSON.parse(e.data));}catch(err){}};
+  this.ws.onclose=()=>{this.ws=null;};
+ });},
+ send(o){if(this.ws&&this.ws.readyState===1) this.ws.send(JSON.stringify(o));},
+ onMsg(m){
+  if(m.type==="roomCreated"||m.type==="roomJoined"){this.code=m.code; this.playerId=m.playerId; this.room=m.room; renderLobby();}
+  else if(m.type==="roomUpdate"){this.room=m.room; if($("lobbyScreen").classList.contains("active")) renderLobby();}
+  else if(m.type==="raceStarted"){this.room=m.room; startOnlineRace(m);}
+  else if(m.type==="raceFinished"){this.room=m.room; if(race&&race.online) {race.riders.forEach(r=>{if(!r.finished){r.dnf=true;r.finished=true;r.finishTime=null;}}); finishRace();}}
+  else if(m.type==="rematch"){this.room=m.room; renderLobby();}
+  else if(m.type==="error"){alert(m.message);}
+  else if(m.type==="left"){this.code=null; this.room=null;}
+ },
+};
+function renderOnline(){
+ const p=save.pseudo||"Geek";
+ $("onlinePanel").innerHTML=
+ "<label class='set'><span>Ton pseudo</span><input type='text' id='onPseudo' value='"+p.replace(/"/g,"")+"' maxlength='20' style='width:150px'></label>"+
+ "<div class='btnrow'><button class='btn' id='onCreate'>Créer une course</button>"+
+ "<button class='btn secondary' id='onJoinBtn'>Rejoindre avec un code</button></div>"+
+ "<div id='onJoinBox' class='hidden' style='margin-top:10px'><input type='text' id='onCode' placeholder='Code (ex. K7M2)' maxlength='6' style='text-transform:uppercase'> <button class='btn small' id='onJoinGo'>Rejoindre</button></div>"+
+ "<div class='btnrow'><button class='btn secondary' id='onBoards'>🏆 Classements</button></div>"+
+ "<p class='small' style='margin-top:10px'>2 à 8 joueurs par course. L'hôte choisit la piste ou le vote décide. Si un joueur se déconnecte, une IA prend son vélo (mention « (IA) »).</p>"+
+ "<div id='onRooms' class='small' style='margin-top:8px'>Chargement des salles…</div>";
+ fetch("/api/rooms").then(r=>r.json()).then(list=>{
+  $("onRooms").innerHTML=list.length?("Salles ouvertes : "+list.map(r=>r.code+" ("+r.players+"/"+r.maxPlayers+")").join(", ")):"Aucune salle ouverte pour le moment.";
+ }).catch(()=>{$("onRooms").textContent="";});
+ $("onCreate").addEventListener("click",async()=>{
+  save.pseudo=$("onPseudo").value.trim().slice(0,20)||"Geek"; persist();
+  try{await Online.connect(); Online.myPseudo=save.pseudo;
+   Online.send({type:"createRoom",pseudo:save.pseudo,maxPlayers:4}); showScreen("lobbyScreen");}
+  catch(e){alert("Impossible de joindre le serveur en ligne.");}});
+ $("onJoinBtn").addEventListener("click",()=>{$("onJoinBox").classList.remove("hidden");});
+ $("onJoinGo").addEventListener("click",async()=>{
+  save.pseudo=$("onPseudo").value.trim().slice(0,20)||"Geek"; persist();
+  const code=$("onCode").value.trim().toUpperCase(); if(!code){alert("Tape le code de la course."); return;}
+  try{await Online.connect(); Online.myPseudo=save.pseudo;
+   Online.send({type:"joinRoom",code,pseudo:save.pseudo}); showScreen("lobbyScreen");}
+  catch(e){alert("Impossible de joindre le serveur en ligne.");}});
+ $("onBoards").addEventListener("click",()=>{renderBoards(); showScreen("boardScreen");});
+}
+function renderLobby(){
+ const room=Online.room; if(!room) return;
+ const isHost=room.hostId===Online.playerId;
+ let h="<p>Code de la course : <b style='font-size:22px;color:var(--jaune)'>"+room.code+"</b> — partage-le à tes amis !</p>";
+ h+="<p class='small'>Statut : "+(room.status==="waiting"?"En attente":room.status==="racing"?"En course":"Terminée")+" • "+room.players.length+"/"+room.maxPlayers+" joueurs</p>";
+ h+="<h3>Joueurs</h3>";
+ for(const p of room.players){
+  h+="<div class='listline'><span><span style='color:"+p.color+"'>●</span> <b>"+p.pseudo+"</b>"+(p.id===room.hostId?" 👑 hôte":"")+(p.isAI?" (IA)":"")+"</span><span>"+
+   (p.ready?"<span class='badge green'>Prêt ✓</span>":"<span class='badge grey'>Pas prêt</span>")+"</span></div>";}
+ h+="<h3>Piste</h3><div class='btnrow' style='justify-content:flex-start'>";
+ for(const t of TRACKS){const votes=(room.votes||{})[t.id]||0;
+  h+="<button class='btn small "+(room.trackId===t.id?"":"secondary")+"' data-vote='"+t.id+"'>"+t.name+(votes?" ("+votes+")":"")+"</button>";}
+ h+="</div>";
+ if(isHost) h+="<p class='small'>Tu es l'hôte : ton vote choisit la piste. Lance quand au moins 2 joueurs sont là.</p>";
+ h+="<div class='btnrow'><button class='btn yellow' id='lobbyReady'>"+(Online.ready?"✅ Prêt !":"Je suis prêt")+"</button>"+
+  (isHost?"<button class='btn green' id='lobbyStart'>▶ Lancer la course</button>":"")+
+  "<button class='btn secondary' id='lobbyLeave'>Quitter</button></div>";
+ $("lobbyPanel").innerHTML=h;
+ $("lobbyPanel").querySelectorAll("[data-vote]").forEach(b=>b.addEventListener("click",()=>{
+  Online.send({type:"voteTrack",trackId:b.dataset.vote});}));
+ $("lobbyReady").addEventListener("click",()=>{Online.ready=!Online.ready; Online.send({type:"ready",ready:Online.ready}); renderLobby();});
+ const st=$("lobbyStart"); if(st) st.addEventListener("click",()=>{Online.send({type:"startRace"});});
+ $("lobbyLeave").addEventListener("click",()=>{Online.send({type:"leaveRoom"}); Online.ready=false; showScreen("onlineScreen"); renderOnline();});
+}
+function startOnlineRace(m){
+ const track=TRACKS.find(t=>t.id===(m.room.trackId||"foret"))||TRACKS[0];
+ const me=Online.room.players.find(p=>p.id===Online.playerId);
+ const myRider=RIDERS.find(r=>r.id===save.selectedRiderId)||RIDERS[3];
+ const myBike=BIKES.find(b=>b.id===save.selectedBikeId)||BIKES[0];
+ const myColor=COLORS.find(c=>c.id===save.selectedColorId)||COLORS[0];
+ const riders=[{rider:myRider,bike:myBike,color:myColor,isHuman:true,applyParts:true}];
+ const others=m.room.players.filter(p=>p.id!==Online.playerId);
+ others.forEach((p,i)=>{const rr=RIDERS[i%RIDERS.length];
+  riders.push({rider:rr,bike:BIKES[i%BIKES.length],color:COLORS[i%COLORS.length],isHuman:false,onlineId:p.id,onlinePseudo:p.pseudo});});
+ // coureurs distants : position pilotée par le réseau
+ const cfg={mode:"online",track,seed:m.seed,riders,difficulty:"normal",
+  online:{code:m.code,startedAt:m.startedAt}};
+ launchRace(cfg);
+ // après le lancement, marque les distants comme "remote" et branche la synchro
+ const iv=setInterval(()=>{ if(race&&race.mode==="online"){clearInterval(iv);
+  race.riders.forEach(r=>{const d=cfg.riders.find(x=>x.onlineId&&race.riders.indexOf(r)>=0);
+   });
+  // les distants sont les non-humains : leur x vient du serveur
+  race.riders.forEach(r=>{ if(!r.isHuman){ r.remote=true; r._onlineId=(m.room.players.find(p=>p.pseudo===r.name)||{}).id; }});
+  race.online._tick=0; }},300);
+}
+let _onlineTickAcc=0;
+function onlineTick(dt){
+ if(!race||!race.online) return;
+ _onlineTickAcc+=dt; if(_onlineTickAcc<0.1) return; _onlineTickAcc=0;
+ const me=race.humans[0];
+ Online.send({type:"progress",distance:Math.round(me.x),checkpoint:me.cp,score:me.trickScore,
+  finished:me.finished,finishTime:me.finished?me.finishTime:null});
+ // positions distantes depuis la salle
+ if(Online.room){ for(const p of Online.room.players){ if(p.id===Online.playerId) continue;
+  const r=race.riders.find(x=>!x.isHuman&&x._onlineId===p.id);
+  if(r){ r.x=p.distance||0; r.cp=p.checkpoint||0; r.trickScore=p.score||0; r.progress=r.x;
+   if(p.finished&&!r.finished){r.finished=true; r.finishTime=p.finishTime||null;}
+   if(p.isAI) r.isAI=true; } } }
+}
+function onlineSendResult(place,me){
+ Online.send({type:"raceResult",place,points:(PLACE_POINTS[place]||0)+me.trickScore,
+  time:me.finished?me.finishTime:null,trackId:race.track.id,trickScore:me.trickScore});
+}
+async function renderBoards(){
+ const pid=save.onlineId;
+ let data={global:[],friends:[]};
+ try{data=await (await fetch("/api/leaderboard?playerId="+pid)).json();}catch(e){}
+ let h="<h3>🌍 Classement global (points en ligne)</h3>";
+ h+=data.global.length?("<table class='res'><tr><th>#</th><th>Joueur</th><th>Points</th><th>Victoires</th></tr>"+
+  data.global.map((p,i)=>"<tr><td>"+(i+1)+"</td><td>"+p.pseudo+"</td><td>"+p.points+"</td><td>"+p.wins+"</td></tr>").join("")+"</table>"):"<p class='small'>Pas encore de course en ligne terminée.</p>";
+ h+="<h3>👥 Amis</h3><p class='small'>Ton code ami : <b>"+pid+"</b> — donne-le à tes amis pour qu'ils t'ajoutent.</p>";
+ h+="<div style='display:flex;gap:8px;margin:8px 0'><input type='text' id='friendCode' placeholder='Code ami à ajouter'><button class='btn small' id='addFriend'>Ajouter</button></div>";
+ h+=data.friends.length?("<table class='res'><tr><th>#</th><th>Joueur</th><th>Points</th></tr>"+
+  data.friends.map((p,i)=>"<tr><td>"+(i+1)+"</td><td>"+p.pseudo+"</td><td>"+p.points+"</td></tr>").join("")+"</table>"):"<p class='small'>Aucun ami ajouté pour le moment.</p>";
+ h+="<h3>⏱ Meilleurs temps par piste (en ligne)</h3>";
+ h+=data.bestTimes?Object.entries(data.bestTimes).map(([tid,list])=>{
+  const t=TRACKS.find(x=>x.id===tid); if(!t||!list.length) return "";
+  return "<div class='listline'><span>"+t.name+"</span><span>"+list[0].pseudo+" — "+fmtTime(list[0].time)+"</span></div>";}).join(""):"";
+ $("boardPanel").innerHTML=h;
+ $("addFriend").addEventListener("click",async()=>{
+  const code=$("friendCode").value.trim(); if(!code) return;
+  try{await fetch("/api/friend",{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({playerId:pid,friendId:code})}); renderBoards();}
+  catch(e){alert("Impossible d'ajouter cet ami.");}});
+}
+
+/* ---------- Verrouillage paysage (contrainte majeure) ---------- */
+function checkOrientation(){
+ const portrait=window.innerHeight>window.innerWidth;
+ $("rotateOverlay").classList.toggle("show",portrait);
+}
+window.addEventListener("resize",checkOrientation);
+window.addEventListener("orientationchange",()=>setTimeout(checkOrientation,300));
+if(window.matchMedia) window.matchMedia("(orientation: portrait)").addEventListener("change",checkOrientation);
+checkOrientation();
+</script>
+</body>
+</html>

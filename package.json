@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2","ws":"^8.17.0"},"description":"Cime Rush — course de VTT de descente en ligne (2 à 8 joueurs), avec solo, contre-la-montre, freeride et duel local. JP Digital Solutions.","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"cime-rush","scripts":{"start":"node server.js"},"version":"1.0.0"}
