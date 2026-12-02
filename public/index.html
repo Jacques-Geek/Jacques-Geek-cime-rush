@@ -579,11 +579,12 @@ function makeRider(def,isHuman,slot){
   steerRate:2.2*(0.90+0.05*comb.maniabilite)*(1+0.03*parts.freins),
   rotFactor:1.10-0.07*comb.figures, stabBonus:3*Math.max(0,comb.stabilite-3)+2*parts.fourche,
   grip:1+0.05*parts.fourche, brakePower:6*(1+0.15*parts.freins),
-  ai:null, remote:false, isAI:false, ghost:false, progress:0};
+  ai:null, remote:false, isAI:false, ghost:false, progress:0,
+  realSpeed:0,_prevX:0,_watchX:0,_watchT:0,_crashObstacle:null,_crashStreak:0};
 }
 function riderInputHuman(r){return r._input||{steer:0,brake:false,boost:false,jump:false};}
 function updateRider(tr,r,dt,input,now){
- if(r.finished||r.crashed){ if(r.crashed){r.crashTimer-=dt; if(r.crashTimer<=0) respawnRider(tr,r);} return; }
+ if(r.finished||r.crashed){ r.realSpeed=0; if(r.crashed){r.crashTimer-=dt; if(r.crashTimer<=0){respawnRider(tr,r); r._watchX=r.x; r._watchT=now;}} return; }
  if(r.invincible>0){r.invincible-=dt; r.blink=Math.floor(now*10)%2===0;}
  const surf=surfaceAt(tr,r.x);
  const onShortcut=r.x>=tr.scStart&&r.x<=tr.scEnd&&r.line>0.5;
@@ -621,22 +622,32 @@ function updateRider(tr,r,dt,input,now){
   const gy=trackHeight(tr,r.x);
   if(r.y<=0){ // réception
    r.y=0; r.grounded=true;
-   landRider(tr,r);
+   landRider(tr,r,now);
   }
  } else {
   r.x+=r.speed*dt; r.y=0;
  }
+ // Vitesse réelle = déplacement effectif (sert à l'affichage du HUD, jamais figée)
+ const dx=r.x-(r._prevX===undefined?r.x:r._prevX); r._prevX=r.x;
+ const inst=dt>0?dx/dt:0;
+ r.realSpeed=(r.realSpeed===undefined)?inst:r.realSpeed*0.85+inst*0.15;
  // obstacles frontaux (au sol, même ligne)
  if(r.grounded&&r.invincible<=0){
   for(const o of tr.obstacles){ if(Math.abs(r.x-o.x)<1.6&&Math.abs(r.line-o.line)<0.45){
-   if(r.speed*3.6>=35){crashRider(tr,r,"obstacle");}
+   if(r.speed*3.6>=35){crashRider(tr,r,"obstacle",o);}
    else {r.speed*=0.5;}
    break; } }
  }
  // checkpoints
- while(r.cp<tr.cps.length&&r.x>=tr.cps[r.cp]){ r.cp++;
+ while(r.cp<tr.cps.length&&r.x>=tr.cps[r.cp]){ r.cp++; r._crashStreak=0; // on a progressé : la série de chutes repart à zéro
   if(r.isHuman&&r.cp<tr.cps.length) AudioSys.sfx("checkpoint");
   if(r.cp>=tr.cps.length){ r.finished=true; r.finishTime=now; } }
+ // Sécurité anti-blocage : aucun progrès depuis 3 s (sans freiner) → respawn au dernier checkpoint
+ if(!input.brake){
+  if(r._watchX===undefined){r._watchX=r.x; r._watchT=now;}
+  if(r.x-r._watchX>2){r._watchX=r.x; r._watchT=now;}
+  else if(now-r._watchT>3){respawnRider(tr,r); r._watchX=r.x; r._watchT=now;}
+ } else {r._watchX=r.x; r._watchT=now;}
  r.progress=r.finished?tr.L+1000:r.x;
  // pédalage : petit bruit régulier
  if(r.isHuman&&r.grounded&&r.speed>4){ r._pedalT=(r._pedalT||0)+dt; if(r._pedalT>0.45){r._pedalT=0; AudioSys.sfx("pedal");} }
@@ -649,7 +660,7 @@ function completeTrick(tr,r){
 }
 function tryTrick(r,type){
  if(!r.grounded&&r.airTime>=0.2&&!r.trick&&!r.crashed){ r.trick=type; r._trickType=type; r.trickAngle=0; return true; } return false;}
-function landRider(tr,r){
+function landRider(tr,r,now){
  const air=r.airTime;
  if(air<0.4){r.airScore=0;r.tricksThisAir=0;r.trick=null;r.trickAngle=0;return;}
  const slopeDiff=Math.abs(trackSlope(tr,r.x)-r.takeoffSlope)*180/Math.PI;
@@ -659,15 +670,17 @@ function landRider(tr,r){
  if(r.airScore>0){ r.trickScore+=r.airScore; r.tricksValidated+=r.tricksThisAir;
   r.backflips+=(r._bfAir||0); r._bfAir=0;
   r.boost=clamp(r.boost+25*r.tricksThisAir+10,0,100); }
- r.landingBonusUntil=performance.now()/1000+2; r.landingBonusMult=1.12;
+ r.landingBonusUntil=(now||0)+2; r.landingBonusMult=1.12; // horloge de course (pas performance.now, sinon le bonus ne s'arrête jamais)
  if(r.isHuman){
   AudioSys.sfx("land"); vibrate(30);
   spawnDust(r.x, 0, 8, "rgba(180,150,100,0.7)");
  }
  r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
 }
-function crashRider(tr,r,cause){
+function crashRider(tr,r,cause,obstacle){
  if(r.crashed||r.invincible>0) return;
+ r._crashObstacle=(cause==="obstacle"&&obstacle)?obstacle:null;
+ r._crashStreak=(r._crashStreak||0)+1; // chutes d'affilée sans franchir de checkpoint
  r.crashed=true; r.crashTimer=1; r.crashes++; r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
  r.boost*=0.5; r.speed=0;
  if(r.isHuman){
@@ -677,9 +690,22 @@ function crashRider(tr,r,cause){
  }
 }
 function respawnRider(tr,r){
- const cpIdx=clamp(r.cp-1,0,tr.cps.length-1);
- r.x=cpIdx>0?tr.cps[cpIdx-1]+1:0; r.y=0; r.vy=0; r.speed=0; r.grounded=true;
- r.crashed=false; r.invincible=1;
+ const streak=r._crashStreak||0, o=r._crashObstacle;
+ // Après 2 chutes d'affilée sans progresser, on réapparaît juste APRÈS l'obstacle qui nous a fait chuter :
+ // sinon un couloir d'obstacles peut bloquer la course pour toujours (chaque ligne est barrée).
+ if(streak>=2&&o){
+  r.x=Math.min(o.x+6,tr.L-1); r.y=0; r.vy=0; r.speed=0; r.grounded=true;
+  r.crashed=false; r.invincible=2; r._crashObstacle=null;
+ } else {
+  // Dernier checkpoint franchi (pas deux en arrière : on ne perd plus deux checkpoints à chaque chute)
+  r.x=r.cp>0?tr.cps[r.cp-1]+1:0; r.y=0; r.vy=0; r.speed=0; r.grounded=true;
+  r.crashed=false; r.invincible=1;
+  // On ne réapparaît pas sur la ligne de l'obstacle qui vient de nous faire chuter,
+  // sinon on le percute à nouveau à pleine vitesse et la course se bloque en boucle.
+  if(o){r.line=o.line<=0?1:-1; r._crashObstacle=null;}
+ }
+ r.trick=null; r.trickAngle=0; r.airScore=0; r.tricksThisAir=0;
+ r._prevX=r.x; r._watchX=r.x; r.realSpeed=0;
 }
 
 /* ---------- IA (Étape 2 : profils, erreurs, élastique ±5 %) ---------- */
@@ -1118,7 +1144,7 @@ function startRace(cfg){
  // cfg: {mode, track, seed, riders:[{rider,bike,color,isHuman,slot,aiProfile?}], difficulty, online?}
  const tr=buildTrack(cfg.track,cfg.seed||Math.floor(Math.random()*1e9));
  const riders=cfg.riders.map((d,i)=>{const r=makeRider(d,d.isHuman,i);
-  r.x=-i*4; r.line=(i%2?0.4:-0.4);
+  r.x=-i*4; r.line=(i%2?0.4:-0.4); r._prevX=r.x; r._watchX=r.x; r._watchT=0;
   if(!d.isHuman){r.ai=Object.assign({speedFactor:1,errT:0,errLine:0,trickPlanned:false,willCrash:false,lateBrake:false},d.aiProfile||AI_PROFILES[i%3]);
    r.ai.trick*=DIFFICULTIES[cfg.difficulty||"normal"].trickMult; r.ai.crash*=DIFFICULTIES[cfg.difficulty||"normal"].crashMult;}
   return r;});
@@ -1236,24 +1262,28 @@ function drawRace(now){
  ctx.clearRect(0,0,viewW,viewH);
  if(race.duo){
   const h1=race.humans[0], h2=race.humans[1];
-  // léger look-ahead selon la vitesse
-  const cam1 = h1.x + Math.min(40, h1.speed * 0.9);
-  const cam2 = h2.x + Math.min(40, h2.speed * 0.9);
-  drawScene(race.tr,race.riders,cam1,0,0,viewW/2,viewH,now);
-  drawScene(race.tr,race.riders,cam2,viewW/2,0,viewW/2,viewH,now);
+  const halfM=(viewW/2)/6; // largeur d'une moitié en mètres (1 m = 6 px)
+  drawScene(race.tr,race.riders,camFor(h1,halfM),0,0,viewW/2,viewH,now);
+  drawScene(race.tr,race.riders,camFor(h2,halfM),viewW/2,0,viewW/2,viewH,now);
  } else {
   const me = race.humans[0];
-  // Caméra dynamique : look-ahead + shake sur boost / réception / crash
-  let lookAhead = Math.min(55, me.speed * 1.15);
-  let shake = 0;
-  if(me.boosting) shake = (Math.random()-0.5)*4.5;
-  if(me.crashed) shake = (Math.random()-0.5)*8;
-  if(me.landingBonusUntil && performance.now()/1000 < me.landingBonusUntil){
-   shake += (Math.random()-0.5)*2.5;
-  }
-  const cam = me.x + lookAhead + shake;
-  drawScene(race.tr, race.riders, cam, 0, 0, viewW, viewH, now);
+  drawScene(race.tr, race.riders, camFor(me,viewW/6), 0, 0, viewW, viewH, now);
  }
+}
+// Caméra : le coureur reste TOUJOURS visible, placé à ~32 % de la largeur de l'écran,
+// avec un petit regard vers l'avant (max 12 m) et le tremblement (boost / chute / réception).
+// L'ancien calcul (cam = x + vitesse*1,15) plaçait le coureur jusqu'à 127 px HORS de l'écran à pleine vitesse.
+function camFor(r,viewM){
+ let lookAhead=Math.min(12,r.speed*0.5);
+ let shake=0;
+ if(r.boosting) shake=(Math.random()-0.5)*4.5;
+ if(r.crashed) shake=(Math.random()-0.5)*8;
+ if(r.landingBonusUntil&&race&&race.time<r.landingBonusUntil) shake+=(Math.random()-0.5)*2.5;
+ let cam=r.x-viewM*0.32+lookAhead+shake;
+ // Sécurité : si le coureur sort du cadre visible, on recentre immédiatement.
+ const px=(r.x-cam)*6;
+ if(px<30||px>viewM*6-30) cam=r.x-viewM*0.32;
+ return cam;
 }
 function showCountdown(t){const el=$("countdown"); el.textContent=t; el.style.display=t?"block":"none";}
 function showTrickPopup(name,sub){const el=$("trickPopup"); el.innerHTML=name+(sub?"<small>"+sub+"</small>":"");
@@ -1269,7 +1299,7 @@ function updateHud(force){
  const cpTotal=race.tr.cps.length;
  $("hudCp").textContent="Checkpoint "+Math.min(me.cp+1,cpTotal)+"/"+cpTotal;
  $("hudPos").textContent=POS_LABEL(me.place||1)+" / "+race.riders.length;
- $("hudSpeed").textContent=Math.round(me.speed*3.6)+" km/h";
+ $("hudSpeed").textContent=Math.round((me.realSpeed||0)*3.6)+" km/h";
  $("boostFill").style.width=clamp(me.boost,0,100)+"%";
  drawMinimap(race.tr,race.riders);
 }
@@ -1385,7 +1415,7 @@ function updateDuoHud(){
   t.textContent=fmtTime(race.time);
   $("duoPos"+i).textContent=POS_LABEL(me.place||1)+" / 4";
   $("duoCp"+i).textContent=Math.min(me.cp+1,race.tr.cps.length)+"/"+race.tr.cps.length;
-  $("duoSpeed"+i).textContent=Math.round(me.speed*3.6)+" km/h";
+  $("duoSpeed"+i).textContent=Math.round((me.realSpeed||0)*3.6)+" km/h";
   $("duoBoost"+i).style.width=clamp(me.boost,0,100)+"%";}
 }
 
