@@ -235,7 +235,7 @@ table.res tr.me td{color:var(--jaune);font-weight:800}
     <canvas id="gameCanvas"></canvas>
     <div id="divider"></div>
     <div id="hudSingle">
-      <div class="hud" id="hudTL"><span class="box" id="hudTimer">0:00.00</span><br><span class="cp box" id="hudCp">Checkpoint 1/9</span></div>
+      <div class="hud" id="hudTL"><span class="box" id="hudTimer">0:00.00</span><br><span class="cp box" id="hudCp">Checkpoint 1/9</span><br><span class="box" id="hudLane">Ligne ● ○ ○</span></div>
       <div class="hud" id="hudTR"><span id="hudPos">1er / 4</span><br><span id="hudSpeed">0 km/h</span><canvas class="mini" id="minimap" width="150" height="26"></canvas></div>
       <button id="pauseBtn">⏸ Pause</button>
       <div id="trickPopup"></div><div id="crashText">Aïe !</div><div id="countdown"></div>
@@ -783,10 +783,10 @@ function updateParticles(dt){
   p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=120*dt; p.vx*=0.96;
  }
 }
-function drawParticles(ox,oy,camX,scale,groundY,tr){
+function drawParticles(ox,oy,camX,scale,groundY,tr,refX){
  for(const p of particles){
   const px=ox+(p.x-camX)*6;
-  const py=groundY-(trackHeight(tr,p.x)-trackHeight(tr,camX))*scale*3 + p.y;
+  const py=groundY-(trackHeight(tr,p.x)-trackHeight(tr,(refX===undefined?camX:refX)))*scale*3 + p.y;
   const a=Math.max(0,p.life/p.max);
   ctx.globalAlpha=a;
   if(p.type==="spark"){
@@ -896,7 +896,12 @@ function drawRider(x,y,angle,r,scale){
  ctx.restore();
 }
 
-function drawScene(tr,riders,camX,ox,oy,w,h,now){
+function drawScene(tr,riders,camX,ox,oy,w,h,now,refX){
+ // Ancrage vertical : la hauteur de piste de référence est celle du joueur suivi (refX),
+ // pas celle de camX. Avant, quand la piste descendait fort, le sol sous le joueur passait
+ // sous le bas de l'écran et le coureur sortait du cadre. Ici le sol sous le joueur reste
+ // toujours autour de 70 % de la hauteur de l'écran (groundY).
+ refX=(refX===undefined||refX===null)?camX:refX;
  // === CIEL + ATMOSPHÈRE ===
  const g=ctx.createLinearGradient(0,oy,0,oy+h);
  g.addColorStop(0,tr.def.sky[0]);
@@ -951,7 +956,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  const x0=Math.max(0,camX-50), x1=Math.min(tr.L,camX+w/6+100);
  for(let x=x0;x<=x1;x+=3){
   const px=ox+(x-camX)*6;
-  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,refX))*scale*3;
   ctx.lineTo(px,py);
  }
  ctx.lineTo(ox+(x1-camX)*6,oy+h); ctx.closePath();
@@ -962,7 +967,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  ctx.beginPath();
  for(let x=x0;x<=x1;x+=3){
   const px=ox+(x-camX)*6;
-  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,refX))*scale*3;
   x===x0?ctx.moveTo(px,py):ctx.lineTo(px,py);
  }
  ctx.stroke();
@@ -971,9 +976,25 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  ctx.strokeStyle="rgba(0,0,0,0.08)"; ctx.lineWidth=1;
  for(let x=x0;x<=x1;x+=18){
   const px=ox+(x-camX)*6;
-  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,refX))*scale*3;
   ctx.beginPath(); ctx.moveTo(px,py+2); ctx.lineTo(px+8,py+6); ctx.stroke();
  }
+
+ // === LIGNES DE TRAJECTOIRE (3 lignes visibles, suivent le relief) ===
+ // Sans repère, le joueur ne voit pas sur quelle ligne il est : le changement de ligne est invisible.
+ ctx.setLineDash([10,10]);
+ for(const ln of [-1,0,1]){
+  ctx.strokeStyle=ln===0?"rgba(255,255,255,0.42)":"rgba(255,255,255,0.30)";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  for(let x=x0;x<=x1;x+=3){
+   const px=ox+(x-camX)*6;
+   const py=groundY-(trackHeight(tr,x)-trackHeight(tr,refX))*scale*3 + ln*60;
+   x===x0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+ }
+ ctx.setLineDash([]);
 
  // Raccourci
  ctx.strokeStyle="#FFC93C"; ctx.setLineDash([8,6]); ctx.lineWidth=2.5;
@@ -992,7 +1013,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  // Tremplins (plus jolis)
  for(const j of tr.jumps){
   const px=ox+(j.x-camX)*6; if(px<ox-50||px>ox+w+50) continue;
-  const py=groundY-(trackHeight(tr,j.x)-trackHeight(tr,camX))*scale*3;
+  const py=groundY-(trackHeight(tr,j.x)-trackHeight(tr,refX))*scale*3;
   // rampe
   ctx.fillStyle="#6b4423";
   ctx.beginPath();
@@ -1012,8 +1033,8 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  // Obstacles améliorés
  for(const o of tr.obstacles){
   const px=ox+(o.x-camX)*6; if(px<ox-40||px>ox+w+40) continue;
-  const py=groundY-(trackHeight(tr,o.x)-trackHeight(tr,camX))*scale*3;
-  const off=o.line*44;
+  const py=groundY-(trackHeight(tr,o.x)-trackHeight(tr,refX))*scale*3;
+  const off=o.line*60;
 
   if(o.type==="arbre"){
    // tronc
@@ -1048,7 +1069,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  // Checkpoints + Arrivée
  tr.cps.forEach((c,i)=>{
   const px=ox+(c-camX)*6; if(px<ox-30||px>ox+w+30) return;
-  const py=groundY-(trackHeight(tr,c)-trackHeight(tr,camX))*scale*3;
+  const py=groundY-(trackHeight(tr,c)-trackHeight(tr,refX))*scale*3;
   const last=i===tr.cps.length-1;
   // mât
   ctx.strokeStyle=last?"#FF6B1A":"#FFC93C"; ctx.lineWidth=3.5;
@@ -1067,7 +1088,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  });
 
  // Particules
- drawParticles(ox,oy,camX,scale,groundY,tr);
+ drawParticles(ox,oy,camX,scale,groundY,tr,refX);
 
  // === COUREURS ===
  // Tri par ligne (arrière d'abord) puis hauteur : les coureurs ne se superposent plus.
@@ -1075,7 +1096,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
  const drawn=[]; // positions déjà dessinées (pour décaler les coureurs trop proches)
  for(const r of sorted){
   const px=ox+(r.x-camX)*6;
-  let py=groundY-(trackHeight(tr,r.x)-trackHeight(tr,camX))*scale*3 - (r.y||0)*scale*3 + (r.line||0)*44;
+  let py=groundY-(trackHeight(tr,r.x)-trackHeight(tr,refX))*scale*3 - (r.y||0)*scale*3 + (r.line||0)*60;
   // Si deux coureurs sont à moins de 3 m en x et presque à la même hauteur, on décale le dessin
   for(const d of drawn){ if(Math.abs(px-d.px)<36&&Math.abs(py-d.py)<24) py+=22; }
   drawn.push({px,py});
@@ -1124,7 +1145,7 @@ function drawScene(tr,riders,camX,ox,oy,w,h,now){
   const gx = race.ghostX(now);
   if(gx != null){
    const px = ox + (gx - camX)*6;
-   const py = groundY - (trackHeight(tr,gx) - trackHeight(tr,camX))*scale*3;
+   const py = groundY - (trackHeight(tr,gx) - trackHeight(tr,refX))*scale*3;
    if(px > ox-40 && px < ox+w+40){
     ctx.globalAlpha = 0.4;
     drawRider(px, py, trackSlope(tr,gx), {suit:"#ffffff", color:"#aaaaaa", invincible:0, blink:false}, 1);
@@ -1151,9 +1172,10 @@ let race=null;
 function startRace(cfg){
  // cfg: {mode, track, seed, riders:[{rider,bike,color,isHuman,slot,aiProfile?}], difficulty, online?}
  const tr=buildTrack(cfg.track,cfg.seed||Math.floor(Math.random()*1e9));
- // Grille de départ décalée : les IA devant, l'humain (ou les humains) derrière pour pouvoir dépasser.
+ // Grille de départ très écartée (10 m entre chaque coureur = 60 px à l'écran, vélo ~44 px de large) :
+ // les IA devant, l'humain (ou les humains) derrière pour pouvoir dépasser. Au GO, le 1er et le dernier sont séparés de 180 px.
  // En ligne on garde l'ancienne grille (-i*4) pour rester synchronisé entre les joueurs.
- const grid=[{x:0,line:-1},{x:-4,line:0},{x:-8,line:1},{x:-12,line:-0.5}];
+ const grid=[{x:0,line:-1},{x:-10,line:0},{x:-20,line:1},{x:-30,line:-0.5}];
  const gridOrder=cfg.mode==="online"?null:[...cfg.riders].sort((a,b)=>(a.isHuman?1:0)-(b.isHuman?1:0));
  const riders=cfg.riders.map((d,i)=>{const r=makeRider(d,d.isHuman,i);
   if(gridOrder){const g=grid[gridOrder.indexOf(d)]; r.x=g.x; r.line=g.line;}
@@ -1284,11 +1306,11 @@ function drawRace(now){
  if(race.duo){
   const h1=race.humans[0], h2=race.humans[1];
   const halfM=(viewW/2)/6; // largeur d'une moitié en mètres (1 m = 6 px)
-  drawScene(race.tr,race.riders,camFor(h1,halfM),0,0,viewW/2,viewH,now);
-  drawScene(race.tr,race.riders,camFor(h2,halfM),viewW/2,0,viewW/2,viewH,now);
+  drawScene(race.tr,race.riders,camFor(h1,halfM),0,0,viewW/2,viewH,now,h1.x);
+  drawScene(race.tr,race.riders,camFor(h2,halfM),viewW/2,0,viewW/2,viewH,now,h2.x);
  } else {
   const me = race.humans[0];
-  drawScene(race.tr, race.riders, camFor(me,viewW/6), 0, 0, viewW, viewH, now);
+  drawScene(race.tr, race.riders, camFor(me,viewW/6), 0, 0, viewW, viewH, now, me.x);
  }
 }
 // Caméra : le coureur reste TOUJOURS visible, placé à ~32 % de la largeur de l'écran,
@@ -1321,6 +1343,8 @@ function updateHud(force){
  $("hudCp").textContent="Checkpoint "+Math.min(me.cp+1,cpTotal)+"/"+cpTotal;
  $("hudPos").textContent=POS_LABEL(me.place||1)+" / "+race.riders.length;
  $("hudSpeed").textContent=Math.round((me.realSpeed||0)*3.6)+" km/h";
+ const li=clamp(Math.round(me.line+1),0,2); // ligne -1/0/1 -> pastille 0/1/2
+ $("hudLane").innerHTML="Ligne "+[0,1,2].map(i=>"<span style='color:"+(i===li?"#FFC93C":"rgba(255,255,255,0.55)")+"'>●</span>").join(" ");
  $("boostFill").style.width=clamp(me.boost,0,100)+"%";
  drawMinimap(race.tr,race.riders);
 }
