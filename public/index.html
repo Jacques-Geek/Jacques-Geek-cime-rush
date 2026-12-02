@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Cime Rush — Course de VTT de descente</title>
+<title>Cime Rush — Downhill VTT</title>
 <style>
 :root{
   --orange:#FF6B1A; --nuit:#14213D; --jaune:#FFC93C; --vert:#2E8B57; --blanc:#F5F5F0;
@@ -141,9 +141,9 @@ table.res tr.me td{color:var(--jaune);font-weight:800}
   <div class="screen active" id="splashScreen">
     <div class="bikeEmoji">🚵</div>
     <div class="logoBig">CIME <span>RUSH</span></div>
-    <p class="sub">Course de VTT de descente — JP Digital Solutions</p>
+    <p class="sub">Downhill VTT extrême — JP Digital Solutions</p>
     <div id="loadingBarWrap"><div id="loadingFill"></div></div>
-    <p id="tipText">Charge la piste…</p>
+    <p id="tipText">Préparation de la descente…</p>
   </div>
 
   <!-- MENU -->
@@ -660,14 +660,21 @@ function landRider(tr,r){
   r.backflips+=(r._bfAir||0); r._bfAir=0;
   r.boost=clamp(r.boost+25*r.tricksThisAir+10,0,100); }
  r.landingBonusUntil=performance.now()/1000+2; r.landingBonusMult=1.12;
- if(r.isHuman){AudioSys.sfx("land"); vibrate(30);}
+ if(r.isHuman){
+  AudioSys.sfx("land"); vibrate(30);
+  spawnDust(r.x, 0, 8, "rgba(180,150,100,0.7)");
+ }
  r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
 }
 function crashRider(tr,r,cause){
  if(r.crashed||r.invincible>0) return;
  r.crashed=true; r.crashTimer=1; r.crashes++; r.airScore=0; r.tricksThisAir=0; r.trick=null; r.trickAngle=0;
  r.boost*=0.5; r.speed=0;
- if(r.isHuman){AudioSys.sfx("crash"); vibrate(120); showCrash();}
+ if(r.isHuman){
+  AudioSys.sfx("crash"); vibrate(120); showCrash();
+  spawnDust(r.x, -5, 14, "rgba(120,90,60,0.8)");
+  spawnSparks(r.x, -8, 6);
+ }
 }
 function respawnRider(tr,r){
  const cpIdx=clamp(r.cp-1,0,tr.cps.length-1);
@@ -717,7 +724,7 @@ const DIFFICULTIES={
 };
 </script>
 <script>
-/* ---------- Rendu canvas 2D vue de côté ---------- */
+/* ---------- Rendu canvas 2D vue de côté (version polish) ---------- */
 const canvas=$("gameCanvas"), ctx=canvas.getContext("2d");
 let viewW=0, viewH=0, dpr=1;
 function resizeCanvas(){dpr=Math.min(2,window.devicePixelRatio||1);
@@ -725,109 +732,377 @@ function resizeCanvas(){dpr=Math.min(2,window.devicePixelRatio||1);
  canvas.width=viewW*dpr; canvas.height=viewH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);}
 window.addEventListener("resize",resizeCanvas);
 
+// Système de particules simple mais efficace
+const particles=[];
+function spawnDust(x,y,n,col){
+ for(let i=0;i<n;i++) particles.push({
+  x,y, vx:(Math.random()-0.5)*80, vy:-(Math.random()*40+10),
+  life:0.4+Math.random()*0.5, max:0.9, size:2+Math.random()*4,
+  col:col||"rgba(160,130,90,0.7)", type:"dust"
+ });
+}
+function spawnSparks(x,y,n){
+ for(let i=0;i<n;i++) particles.push({
+  x,y, vx:-(40+Math.random()*90), vy:-(Math.random()*50+5),
+  life:0.25+Math.random()*0.35, max:0.6, size:1.5+Math.random()*2.5,
+  col:"#FFC93C", type:"spark"
+ });
+}
+function updateParticles(dt){
+ for(let i=particles.length-1;i>=0;i--){
+  const p=particles[i]; p.life-=dt; if(p.life<=0){particles.splice(i,1); continue;}
+  p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=120*dt; p.vx*=0.96;
+ }
+}
+function drawParticles(ox,oy,camX,scale,groundY,tr){
+ for(const p of particles){
+  const px=ox+(p.x-camX)*6;
+  const py=groundY-(trackHeight(tr,p.x)-trackHeight(tr,camX))*scale*3 + p.y;
+  const a=Math.max(0,p.life/p.max);
+  ctx.globalAlpha=a;
+  if(p.type==="spark"){
+   ctx.strokeStyle=p.col; ctx.lineWidth=2;
+   ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+p.vx*0.04,py+p.vy*0.04); ctx.stroke();
+  } else {
+   ctx.fillStyle=p.col; ctx.beginPath(); ctx.arc(px,py,p.size*a,0,7); ctx.fill();
+  }
+ }
+ ctx.globalAlpha=1;
+}
+
 function drawRider(x,y,angle,r,scale){
- ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(scale,scale);
- if(r.invincible>0&&r.blink){ctx.globalAlpha=0.35;}
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.rotate(angle);
+ ctx.scale(scale,scale);
+ if(r.invincible>0&&r.blink) ctx.globalAlpha=0.4;
+
  const suit=r.suit, frame=r.color;
- // roues
+ const wheelSpin = (r.x*0.8) % (Math.PI*2);
+
+ // Ombre sous le vélo
+ ctx.fillStyle="rgba(0,0,0,0.22)";
+ ctx.beginPath(); ctx.ellipse(0,6,22,5,0,0,7); ctx.fill();
+
+ // === ROUES (plus réalistes) ===
+ function drawWheel(wx,wy){
+  ctx.save(); ctx.translate(wx,wy); ctx.rotate(wheelSpin);
+  // pneu
+  ctx.strokeStyle="#111"; ctx.lineWidth=5;
+  ctx.beginPath(); ctx.arc(0,0,10,0,7); ctx.stroke();
+  // jante
+  ctx.strokeStyle="#ccc"; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.arc(0,0,7.5,0,7); ctx.stroke();
+  // rayons
+  ctx.strokeStyle="#888"; ctx.lineWidth=1.2;
+  for(let i=0;i<6;i++){
+   const a=i*Math.PI/3;
+   ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*7,Math.sin(a)*7); ctx.stroke();
+  }
+  // moyeu
+  ctx.fillStyle="#333"; ctx.beginPath(); ctx.arc(0,0,2.2,0,7); ctx.fill();
+  ctx.restore();
+ }
+ drawWheel(-15,0);
+ drawWheel(15,0);
+
+ // === CADRE ===
+ ctx.strokeStyle=frame; ctx.lineWidth=4; ctx.lineJoin="round"; ctx.lineCap="round";
+ ctx.beginPath();
+ ctx.moveTo(-15,0);
+ ctx.lineTo(-3,-14);   // tube horizontal
+ ctx.lineTo(15,0);     // tube diagonal
+ ctx.lineTo(5,-14);
+ ctx.lineTo(-3,-14);
+ ctx.stroke();
+ // fourche
+ ctx.beginPath();
+ ctx.moveTo(15,0); ctx.lineTo(9,-18);
+ ctx.stroke();
+ // haubans
+ ctx.beginPath();
+ ctx.moveTo(-15,0); ctx.lineTo(-6,-16);
+ ctx.stroke();
+
+ // === SELLE + GUIDON ===
  ctx.strokeStyle="#1a1a1a"; ctx.lineWidth=3;
- ctx.beginPath(); ctx.arc(-14,0,9,0,7); ctx.stroke();
- ctx.beginPath(); ctx.arc(14,0,9,0,7); ctx.stroke();
- // cadre
- ctx.strokeStyle=frame; ctx.lineWidth=3.5; ctx.beginPath();
- ctx.moveTo(-14,0); ctx.lineTo(-2,-12); ctx.lineTo(14,0); ctx.lineTo(4,-12); ctx.lineTo(-2,-12); ctx.stroke();
- // guidon + selle
- ctx.strokeStyle="#222"; ctx.lineWidth=2.5;
- ctx.beginPath(); ctx.moveTo(4,-12); ctx.lineTo(10,-16); ctx.stroke();
- ctx.beginPath(); ctx.moveTo(-2,-12); ctx.lineTo(-7,-15); ctx.stroke();
- // coureur : jambes + buste + tête casquée
- ctx.strokeStyle=suit; ctx.lineWidth=4; ctx.lineCap="round";
- ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(-10,-2); ctx.stroke();
- ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(2,-4); ctx.stroke();
- ctx.beginPath(); ctx.moveTo(-4,-13); ctx.lineTo(2,-24); ctx.stroke();
- ctx.beginPath(); ctx.moveTo(2,-24); ctx.lineTo(9,-20); ctx.stroke();
- ctx.fillStyle=suit; ctx.beginPath(); ctx.arc(12,-27,5.5,0,7); ctx.fill();
- ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(13.5,-28,2,0,7); ctx.fill();
+ ctx.beginPath(); ctx.moveTo(-6,-16); ctx.lineTo(-11,-19); ctx.stroke(); // selle
+ ctx.beginPath(); ctx.moveTo(9,-18); ctx.lineTo(14,-22); ctx.stroke(); // potence
+ ctx.lineWidth=2.5;
+ ctx.beginPath(); ctx.moveTo(12,-22); ctx.lineTo(17,-20); ctx.stroke(); // guidon
+
+ // === PILOTE ===
+ ctx.lineCap="round";
+ // jambes
+ ctx.strokeStyle=suit; ctx.lineWidth=4.5;
+ ctx.beginPath(); ctx.moveTo(-2,-13); ctx.lineTo(-11,1); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(-2,-13); ctx.lineTo(4,0); ctx.stroke();
+ // buste
+ ctx.lineWidth=5;
+ ctx.beginPath(); ctx.moveTo(-2,-13); ctx.lineTo(3,-26); ctx.stroke();
+ // bras
+ ctx.lineWidth=3.8;
+ ctx.beginPath(); ctx.moveTo(3,-24); ctx.lineTo(12,-20); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(3,-24); ctx.lineTo(8,-18); ctx.stroke();
+
+ // casque
+ ctx.fillStyle=suit;
+ ctx.beginPath(); ctx.arc(5,-31,7,0,7); ctx.fill();
+ // visière / goggle
+ ctx.fillStyle="rgba(255,255,255,0.85)";
+ ctx.beginPath(); ctx.ellipse(8,-31,4.5,2.8,0.15,0,7); ctx.fill();
+ // mentonnière
+ ctx.strokeStyle="#222"; ctx.lineWidth=1.5;
+ ctx.beginPath(); ctx.arc(5,-29,5.5,0.3,Math.PI-0.3); ctx.stroke();
+
+ // Boost trail
+ if(r.boosting){
+  ctx.strokeStyle="rgba(255,201,60,0.85)";
+  ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-28,2); ctx.lineTo(-16,0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-32,-4); ctx.lineTo(-18,-3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-30,6); ctx.lineTo(-17,4); ctx.stroke();
+ }
+
  ctx.restore();
 }
+
 function drawScene(tr,riders,camX,ox,oy,w,h,now){
- // ciel
+ // === CIEL + ATMOSPHÈRE ===
  const g=ctx.createLinearGradient(0,oy,0,oy+h);
- g.addColorStop(0,tr.def.sky[0]); g.addColorStop(1,tr.def.sky[1]);
+ g.addColorStop(0,tr.def.sky[0]);
+ g.addColorStop(0.55,tr.def.sky[1]);
+ g.addColorStop(1,tr.def.sky[1]);
  ctx.fillStyle=g; ctx.fillRect(ox,oy,w,h);
- // soleil
- ctx.fillStyle="rgba(255,220,120,.9)"; ctx.beginPath(); ctx.arc(ox+w-90,oy+46,26,0,7); ctx.fill();
- // montagnes arrière (parallaxe)
- ctx.fillStyle="rgba(20,33,61,.18)";
+
+ // soleil / lune selon piste
+ if(tr.def.id==="neige"||tr.def.id==="volcan"){
+  ctx.fillStyle="rgba(255,240,200,0.7)";
+  ctx.beginPath(); ctx.arc(ox+w-100,oy+50,32,0,7); ctx.fill();
+  ctx.fillStyle="rgba(255,240,200,0.15)";
+  ctx.beginPath(); ctx.arc(ox+w-100,oy+50,55,0,7); ctx.fill();
+ } else {
+  ctx.fillStyle="rgba(255,220,100,0.95)";
+  ctx.beginPath(); ctx.arc(ox+w-90,oy+48,28,0,7); ctx.fill();
+  ctx.fillStyle="rgba(255,220,100,0.2)";
+  ctx.beginPath(); ctx.arc(ox+w-90,oy+48,50,0,7); ctx.fill();
+ }
+
+ // Nuages parallaxe
+ ctx.fillStyle="rgba(255,255,255,0.18)";
+ for(let i=0;i<5;i++){
+  const cx=ox+((i*180 - camX*0.15)%(w+200))-40;
+  const cy=oy+30+i*18;
+  ctx.beginPath();
+  ctx.ellipse(cx,cy,40+i*6,14,0,0,7);
+  ctx.ellipse(cx+25,cy-6,28,12,0,0,7);
+  ctx.ellipse(cx-20,cy-4,22,10,0,0,7);
+  ctx.fill();
+ }
+
+ // Montagnes lointaines (double couche)
+ ctx.fillStyle="rgba(20,33,61,0.22)";
  ctx.beginPath(); ctx.moveTo(ox,oy+h);
- for(let i=0;i<=8;i++){ctx.lineTo(ox+i*w/8, oy+h*0.55-((i*37+camX*0.05)%90));}
+ for(let i=0;i<=10;i++){
+  ctx.lineTo(ox+i*w/10, oy+h*0.48 - ((i*41 + camX*0.04)%110));
+ }
  ctx.lineTo(ox+w,oy+h); ctx.closePath(); ctx.fill();
- const scale=h/340, groundY=oy+h*0.72;
- // sol : polyline du tracé
+
+ ctx.fillStyle="rgba(20,33,61,0.12)";
  ctx.beginPath(); ctx.moveTo(ox,oy+h);
- const x0=Math.max(0,camX-40), x1=Math.min(tr.L,camX+w/6+80);
- for(let x=x0;x<=x1;x+=4){const px=ox+(x-camX)*6, py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
-  ctx.lineTo(px,py);}
+ for(let i=0;i<=12;i++){
+  ctx.lineTo(ox+i*w/12, oy+h*0.58 - ((i*29 + camX*0.08)%70));
+ }
+ ctx.lineTo(ox+w,oy+h); ctx.closePath(); ctx.fill();
+
+ const scale=h/340, groundY=oy+h*0.70;
+
+ // === SOL PRINCIPAL ===
+ ctx.beginPath(); ctx.moveTo(ox,oy+h);
+ const x0=Math.max(0,camX-50), x1=Math.min(tr.L,camX+w/6+100);
+ for(let x=x0;x<=x1;x+=3){
+  const px=ox+(x-camX)*6;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  ctx.lineTo(px,py);
+ }
  ctx.lineTo(ox+(x1-camX)*6,oy+h); ctx.closePath();
  ctx.fillStyle=tr.def.ground; ctx.fill();
- ctx.strokeStyle=tr.def.grass; ctx.lineWidth=4; ctx.beginPath();
- for(let x=x0;x<=x1;x+=4){const px=ox+(x-camX)*6, py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
-  x===x0?ctx.moveTo(px,py):ctx.lineTo(px,py);} ctx.stroke();
- // raccourci (pointillés + panneau)
- ctx.strokeStyle="#FFC93C"; ctx.setLineDash([6,6]); ctx.lineWidth=2; ctx.beginPath();
+
+ // Bande d'herbe / surface supérieure
+ ctx.strokeStyle=tr.def.grass; ctx.lineWidth=6; ctx.lineJoin="round";
+ ctx.beginPath();
+ for(let x=x0;x<=x1;x+=3){
+  const px=ox+(x-camX)*6;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  x===x0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+ }
+ ctx.stroke();
+
+ // Petite texture de sol
+ ctx.strokeStyle="rgba(0,0,0,0.08)"; ctx.lineWidth=1;
+ for(let x=x0;x<=x1;x+=18){
+  const px=ox+(x-camX)*6;
+  const py=groundY-(trackHeight(tr,x)-trackHeight(tr,camX))*scale*3;
+  ctx.beginPath(); ctx.moveTo(px,py+2); ctx.lineTo(px+8,py+6); ctx.stroke();
+ }
+
+ // Raccourci
+ ctx.strokeStyle="#FFC93C"; ctx.setLineDash([8,6]); ctx.lineWidth=2.5;
  const sx1=ox+(tr.scStart-camX)*6, sx2=ox+(tr.scEnd-camX)*6;
- if(sx2>ox&&sx1<ox+w){ctx.moveTo(sx1,groundY-46); ctx.lineTo(sx2,groundY-46); ctx.stroke();}
+ if(sx2>ox&&sx1<ox+w){
+  ctx.beginPath(); ctx.moveTo(sx1,groundY-50); ctx.lineTo(sx2,groundY-50); ctx.stroke();
+ }
  ctx.setLineDash([]);
- if(sx1>ox&&sx1<ox+w){ctx.fillStyle="#FFC93C"; ctx.font="bold 12px sans-serif"; ctx.fillText("RACCOURCI ↑ ligne haute",sx1,groundY-52);}
- // tremplins
- for(const j of tr.jumps){const px=ox+(j.x-camX)*6; if(px<ox-40||px>ox+w+40) continue;
+ if(sx1>ox-20&&sx1<ox+w){
+  ctx.fillStyle="rgba(0,0,0,0.45)";
+  ctx.fillRect(sx1-4,groundY-72,118,18);
+  ctx.fillStyle="#FFC93C"; ctx.font="bold 12px system-ui";
+  ctx.fillText("⚡ RACCOURCI",sx1,groundY-58);
+ }
+
+ // Tremplins (plus jolis)
+ for(const j of tr.jumps){
+  const px=ox+(j.x-camX)*6; if(px<ox-50||px>ox+w+50) continue;
   const py=groundY-(trackHeight(tr,j.x)-trackHeight(tr,camX))*scale*3;
-  ctx.fillStyle="#8a5a2b"; ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+j.len*6,py-26); ctx.lineTo(px+j.len*6,py); ctx.closePath(); ctx.fill();
-  ctx.fillStyle="#FFC93C"; ctx.font="bold 11px sans-serif"; ctx.fillText("SAUT",px+4,py-32);}
- // obstacles
- for(const o of tr.obstacles){const px=ox+(o.x-camX)*6; if(px<ox-30||px>ox+w+30) continue;
+  // rampe
+  ctx.fillStyle="#6b4423";
+  ctx.beginPath();
+  ctx.moveTo(px,py);
+  ctx.lineTo(px+j.len*6.5,py-32);
+  ctx.lineTo(px+j.len*6.5+8,py-32);
+  ctx.lineTo(px+j.len*6.5+8,py);
+  ctx.closePath(); ctx.fill();
+  // bord jaune
+  ctx.strokeStyle="#FFC93C"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+j.len*6.5,py-32); ctx.stroke();
+  // label
+  ctx.fillStyle="#FFC93C"; ctx.font="bold 11px system-ui";
+  ctx.fillText("SAUT",px+6,py-38);
+ }
+
+ // Obstacles améliorés
+ for(const o of tr.obstacles){
+  const px=ox+(o.x-camX)*6; if(px<ox-40||px>ox+w+40) continue;
   const py=groundY-(trackHeight(tr,o.x)-trackHeight(tr,camX))*scale*3;
-  const off=(o.line)*26;
-  if(o.type==="arbre"){ctx.fillStyle="#5a3a22"; ctx.fillRect(px-3,py-34,6,34);
-   ctx.fillStyle="#2E8B57"; ctx.beginPath(); ctx.arc(px,py-42,16,0,7); ctx.fill();}
-  else if(o.type==="rocher"){ctx.fillStyle="#777"; ctx.beginPath(); ctx.arc(px,py-8,13,Math.PI,0); ctx.fill();}
-  else {ctx.fillStyle="#6b4423"; ctx.fillRect(px-14,py-10+off*0,28,10);}
-  ctx.fillStyle="rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px,py+2,16,4,0,0,7); ctx.fill();}
- // checkpoints + arrivée
- tr.cps.forEach((c,i)=>{const px=ox+(c-camX)*6; if(px<ox-20||px>ox+w+20) return;
+  const off=o.line*28;
+
+  if(o.type==="arbre"){
+   // tronc
+   ctx.fillStyle="#4a3220";
+   ctx.fillRect(px-4+off*0.15,py-42,8,42);
+   // feuillage
+   ctx.fillStyle="#2a6b3a";
+   ctx.beginPath(); ctx.arc(px+off*0.1,py-52,18,0,7); ctx.fill();
+   ctx.fillStyle="#3d8c4a";
+   ctx.beginPath(); ctx.arc(px-6+off*0.1,py-48,13,0,7); ctx.fill();
+   ctx.beginPath(); ctx.arc(px+8+off*0.1,py-50,12,0,7); ctx.fill();
+  } else if(o.type==="rocher"){
+   ctx.fillStyle="#6a6a6a";
+   ctx.beginPath();
+   ctx.moveTo(px-16,py);
+   ctx.quadraticCurveTo(px-18,py-22,px,py-26);
+   ctx.quadraticCurveTo(px+18,py-20,px+15,py);
+   ctx.closePath(); ctx.fill();
+   ctx.fillStyle="#888";
+   ctx.beginPath(); ctx.arc(px-4,py-12,5,0,7); ctx.fill();
+  } else { // tronc
+   ctx.fillStyle="#5c3a1e";
+   ctx.save(); ctx.translate(px,py-6); ctx.rotate(0.15*o.line);
+   ctx.fillRect(-18,-7,36,14);
+   ctx.restore();
+  }
+  // ombre
+  ctx.fillStyle="rgba(0,0,0,0.22)";
+  ctx.beginPath(); ctx.ellipse(px,py+3,18,5,0,0,7); ctx.fill();
+ }
+
+ // Checkpoints + Arrivée
+ tr.cps.forEach((c,i)=>{
+  const px=ox+(c-camX)*6; if(px<ox-30||px>ox+w+30) return;
   const py=groundY-(trackHeight(tr,c)-trackHeight(tr,camX))*scale*3;
   const last=i===tr.cps.length-1;
-  ctx.strokeStyle=last?"#FF6B1A":"#FFC93C"; ctx.lineWidth=3;
-  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px,py-52); ctx.stroke();
+  // mât
+  ctx.strokeStyle=last?"#FF6B1A":"#FFC93C"; ctx.lineWidth=3.5;
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px,py-58); ctx.stroke();
+  // drapeau
   ctx.fillStyle=last?"#FF6B1A":"#FFC93C";
-  ctx.beginPath(); ctx.moveTo(px,py-52); ctx.lineTo(px+26,py-44); ctx.lineTo(px,py-36); ctx.closePath(); ctx.fill();
-  if(last){ctx.font="bold 13px sans-serif"; ctx.fillText("ARRIVÉE",px-26,py-60);}});
- // coureurs (triés : les plus éloignés d'abord)
- const sorted=[...riders].sort((a,b)=>a.y-b.y);
+  ctx.beginPath();
+  ctx.moveTo(px,py-58);
+  ctx.lineTo(px+28,py-48);
+  ctx.lineTo(px,py-38);
+  ctx.closePath(); ctx.fill();
+  if(last){
+   ctx.fillStyle="#fff"; ctx.font="bold 13px system-ui";
+   ctx.fillText("ARRIVÉE",px-30,py-66);
+  }
+ });
+
+ // Particules
+ drawParticles(ox,oy,camX,scale,groundY,tr);
+
+ // === COUREURS ===
+ const sorted=[...riders].sort((a,b)=>(a.y||0)-(b.y||0));
  for(const r of sorted){
-  const px=ox+(r.x-camX)*6, py=groundY-(trackHeight(tr,r.x)-trackHeight(tr,camX))*scale*3 - r.y*scale*3 + r.line*26;
-  if(px<ox-60||px>ox+w+60) continue;
+  const px=ox+(r.x-camX)*6;
+  const py=groundY-(trackHeight(tr,r.x)-trackHeight(tr,camX))*scale*3 - (r.y||0)*scale*3 + (r.line||0)*28;
+  if(px<ox-70||px>ox+w+70) continue;
+
   let angle=trackSlope(tr,r.x);
-  if(r.trick==="backflip") angle-=r.trickAngle*Math.PI/180;
-  else if(r.trick==="spin") angle+=0; // 360 : rotation vue de dessus, on l'indique par un halo
-  if(r.boosting){ctx.strokeStyle="rgba(255,201,60,.8)"; ctx.lineWidth=3;
-   ctx.beginPath(); ctx.moveTo(px-30,py); ctx.lineTo(px-14,py); ctx.stroke();
-   ctx.beginPath(); ctx.moveTo(px-38,py-6); ctx.lineTo(px-18,py-6); ctx.stroke();}
-  drawRider(px,py,angle,r,1);
-  if(r.trick==="spin"){ctx.strokeStyle="#FFC93C"; ctx.lineWidth=3;
-   ctx.beginPath(); ctx.arc(px,py-14,20,0,7); ctx.stroke();}
-  // nom + (IA)
-  ctx.fillStyle="#fff"; ctx.font="bold 11px sans-serif"; ctx.textAlign="center";
-  ctx.fillText(r.name+(r.isAI?" (IA)":""),px,py-44);
-  ctx.fillStyle=r.isHuman?"#FFC93C":"#fff";
-  if(r.crashed){ctx.fillStyle="#ff5a5a"; ctx.font="bold 13px sans-serif"; ctx.fillText("Aïe !",px,py-58);}
+  if(r.trick==="backflip") angle -= (r.trickAngle||0)*Math.PI/180;
+  if(r.trick==="tailwhip") angle += Math.sin((r.trickAngle||0)*0.04)*0.4;
+
+  // trainée de boost
+  if(r.boosting && Math.random()<0.4){
+   spawnSparks(r.x-8, -6 - (r.y||0), 2);
+  }
+  // poussière quand on roule vite au sol
+  if(r.grounded && r.speed>12 && Math.random()<0.25){
+   spawnDust(r.x, 2, 1, "rgba(140,110,70,0.55)");
+  }
+
+  drawRider(px,py,angle,r,1.05);
+
+  // halo 360
+  if(r.trick==="spin"){
+   ctx.strokeStyle="rgba(255,201,60,0.85)"; ctx.lineWidth=3;
+   ctx.beginPath(); ctx.arc(px,py-18,22,0,7); ctx.stroke();
+  }
+
+  // Nom
+  const label = (r.onlinePseudo || r.name) + (r.isAI ? " (IA)" : "");
+  ctx.fillStyle="rgba(0,0,0,0.5)";
+  const tw = ctx.measureText(label).width + 10;
+  ctx.fillRect(px - tw/2, py-54, tw, 15);
+  ctx.fillStyle = r.isHuman ? "#FFC93C" : "#ffffff";
+  ctx.font="bold 11px system-ui";
+  ctx.textAlign="center";
+  ctx.fillText(label, px, py-43);
+  if(r.crashed){
+   ctx.fillStyle="#ff5a5a";
+   ctx.font="bold 14px system-ui";
+   ctx.fillText("Aïe !", px, py-62);
+  }
   ctx.textAlign="left";
  }
- // fantôme (contre-la-montre)
- if(race.ghost){const gx=race.ghostX(now); if(gx!=null){
-  const px=ox+(gx-camX)*6, py=groundY-(trackHeight(tr,gx)-trackHeight(tr,camX))*scale*3;
-  if(px>ox-40&&px<ox+w+40){ctx.globalAlpha=0.45; drawRider(px,py,trackSlope(tr,gx),{suit:"#fff",color:"#fff",invincible:0,blink:false},1); ctx.globalAlpha=1;
-   ctx.fillStyle="#fff"; ctx.font="bold 10px sans-serif"; ctx.textAlign="center"; ctx.fillText("FANTÔME",px,py-40); ctx.textAlign="left";}}}
+
+ // Fantôme (contre-la-montre)
+ if(race && race.ghost){
+  const gx = race.ghostX(now);
+  if(gx != null){
+   const px = ox + (gx - camX)*6;
+   const py = groundY - (trackHeight(tr,gx) - trackHeight(tr,camX))*scale*3;
+   if(px > ox-40 && px < ox+w+40){
+    ctx.globalAlpha = 0.4;
+    drawRider(px, py, trackSlope(tr,gx), {suit:"#ffffff", color:"#aaaaaa", invincible:0, blink:false}, 1);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle="#fff";
+    ctx.font="bold 10px system-ui";
+    ctx.textAlign="center";
+    ctx.fillText("FANTÔME", px, py-42);
+    ctx.textAlign="left";
+   }
+  }
+ }
 }
 function drawMinimap(tr,riders){
  const m=$("minimap"); if(!m) return; const c=m.getContext("2d");
@@ -855,6 +1130,7 @@ function startRace(cfg){
   duoWait:0, firstFinished:null, onlineSent:false};
  race._cfg=cfg;
  if(cfg.mode==="duo"){race.duo=true;}
+ particles.length = 0; // reset particules
  showScreen("raceScreen");
  $("hudDuo").classList.add("hidden"); $("hudSingle").classList.remove("hidden");
  $("divider").style.display="none";
@@ -887,6 +1163,8 @@ function raceLoop(ts){
    checkRaceEnd(dt);
    // en ligne : envoi de la progression 10x/s
    if(race.online) onlineTick(dt);
+   // particules
+   updateParticles(dt);
   }
  }
  // rendu
@@ -956,15 +1234,25 @@ function finishRace(){
 function drawRace(now){
  if(!race) return;
  ctx.clearRect(0,0,viewW,viewH);
- const q=save.settings.quality; // 0 basse, 1 moyenne, 2 haute, 3 auto(=2 ici)
  if(race.duo){
-  const cam1=race.humans[0].x, cam2=race.humans[1].x;
+  const h1=race.humans[0], h2=race.humans[1];
+  // léger look-ahead selon la vitesse
+  const cam1 = h1.x + Math.min(40, h1.speed * 0.9);
+  const cam2 = h2.x + Math.min(40, h2.speed * 0.9);
   drawScene(race.tr,race.riders,cam1,0,0,viewW/2,viewH,now);
   drawScene(race.tr,race.riders,cam2,viewW/2,0,viewW/2,viewH,now);
  } else {
-  const cam=race.humans[0].x;
-  const shake=race.humans[0].boosting?(Math.random()-0.5)*3:0;
-  drawScene(race.tr,race.riders,cam+shake,0,0,viewW,viewH,now);
+  const me = race.humans[0];
+  // Caméra dynamique : look-ahead + shake sur boost / réception / crash
+  let lookAhead = Math.min(55, me.speed * 1.15);
+  let shake = 0;
+  if(me.boosting) shake = (Math.random()-0.5)*4.5;
+  if(me.crashed) shake = (Math.random()-0.5)*8;
+  if(me.landingBonusUntil && performance.now()/1000 < me.landingBonusUntil){
+   shake += (Math.random()-0.5)*2.5;
+  }
+  const cam = me.x + lookAhead + shake;
+  drawScene(race.tr, race.riders, cam, 0, 0, viewW, viewH, now);
  }
 }
 function showCountdown(t){const el=$("countdown"); el.textContent=t; el.style.display=t?"block":"none";}
