@@ -1,8 +1,11 @@
 services:
   - type: web
     name: cime-rush
-    env: node
+    runtime: node
     plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
+    envVars:
+      - key: STATS_KEY
+        sync: false   # à renseigner dans Render (clé secrète du compteur privé)

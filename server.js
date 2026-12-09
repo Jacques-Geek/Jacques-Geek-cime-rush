@@ -1,8 +1,6 @@
 // Cime Rush — serveur multijoueur (Express + WebSocket)
 // Solo : le jeu tourne côté client. En ligne : salles en mémoire sur ce
 // serveur. Aucune base de données, aucune inscription.
-// Inspiré de course-de-motos-multi / jeu-memoire-multi (même structure :
-// rooms en mémoire, heartbeat, /health, /api/rooms).
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -14,10 +12,9 @@ const PORT = process.env.PORT || 3000;
 
 const TRACK_LENGTHS = { foret: 2000, montagne: 3000, canyon: 4000, neige: 3500, volcan: 4500, station: 3800 };
 const COUNTDOWN_MS = 3000;       // compte à rebours côté client
-const MAX_SPEED_MPS = 30;        // vitesse max plausible en descente (boost compris)
-const AFTER_FIRST_MS = 45000;    // la course se termine 45 s après le premier arrivé (Étape 6)
+const MAX_SPEED_MPS = 55;        // vitesse max plausible (boost, pièces et bonus de réception compris)
+const AFTER_FIRST_MS = 45000;    // la course se termine 45 s après le premier arrivé
 const HEARTBEAT_MS = 25000;      // ping WebSocket (évite les coupures du proxy Render)
-const MAX_PLAYERS = 8;
 const PLACE_POINTS = { 1: 100, 2: 70, 3: 50, 4: 30, 5: 20, 6: 15, 7: 10, 8: 5 };
 
 // ---------- Compteur de visites PRIVE ----------
@@ -31,6 +28,12 @@ let stats = { visits: 0, visitors: 0 };
 try { const saved = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8')); stats.visits = saved.visits || 0; stats.visitors = saved.visitors || 0; } catch {}
 function saveStats() { try { fs.writeFileSync(STATS_FILE, JSON.stringify(stats)); } catch {} }
 const STATS_KEY = process.env.STATS_KEY || '';
+
+const rooms = new Map();   // code -> room
+const clients = new Map(); // ws -> { playerId, code }
+
+function newId() { return Math.random().toString(36).slice(2, 10); }
+
 app.get('/', (req, res, next) => {
   stats.visits += 1;
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=').map(decodeURIComponent)).filter((p) => p[0]));
@@ -42,20 +45,20 @@ app.get('/api/stats', (req, res) => {
   if (!STATS_KEY || req.query.key !== STATS_KEY) return res.status(403).json({ error: 'Accès refusé.' });
   res.json({ visits: stats.visits, visitors: stats.visitors, rooms: rooms.size, playersOnline: [...clients.values()].length });
 });
-app.use(express.json());
+app.use(express.json({ limit: '2kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (req, res) => res.json({ ok: true, rooms: rooms.size }));
 app.get('/api/rooms', (req, res) => {
-  res.json([...rooms.values()].map((r) => ({
+  res.json([...rooms.values()].filter((r) => r.status === 'waiting').map((r) => ({
     code: r.code, status: r.status, maxPlayers: r.maxPlayers, players: r.players.length,
   })));
 });
 
-// ---------- Classements en mémoire (Étape 6 : global + amis) ----------
-// points en ligne cumulés, meilleur temps par piste. Un joueur = un id
-// persistant côté client (localStorage), pas de compte ni de mot de passe.
+// ---------- Classements en mémoire (global + amis) ----------
+// points en ligne cumulés, meilleur temps par piste (en millisecondes).
+// Un joueur = un id persistant côté client (localStorage), pas de compte.
 const leaderboard = new Map(); // playerId -> { pseudo, points, wins }
-const bestTimes = {};          // trackId -> [{ pseudo, time }] trié
+const bestTimes = {};          // trackId -> [{ pseudo, time(ms) }] trié
 const friends = new Map();     // playerId -> Set(friendId)
 function recordResult(playerId, pseudo, place, points, time, trackId) {
   const entry = leaderboard.get(playerId) || { pseudo, points: 0, wins: 0 };
@@ -71,7 +74,7 @@ app.get('/api/leaderboard', (req, res) => {
   const global = [...leaderboard.entries()]
     .map(([id, e]) => ({ playerId: id, pseudo: e.pseudo, points: e.points, wins: e.wins }))
     .sort((a, b) => b.points - a.points).slice(0, 10);
-  const pid = String(req.query.playerId || '');
+  const pid = String(req.query.playerId || '').slice(0, 32);
   const fset = friends.get(pid) || new Set();
   const fr = [...fset].map((id) => leaderboard.get(id)).filter(Boolean)
     .map((e) => ({ pseudo: e.pseudo, points: e.points, wins: e.wins }))
@@ -79,8 +82,8 @@ app.get('/api/leaderboard', (req, res) => {
   res.json({ global, friends: fr, bestTimes });
 });
 app.post('/api/friend', (req, res) => {
-  const playerId = String(req.body.playerId || '').slice(0, 32);
-  const friendId = String(req.body.friendId || '').slice(0, 32);
+  const playerId = String((req.body && req.body.playerId) || '').slice(0, 32);
+  const friendId = String((req.body && req.body.friendId) || '').slice(0, 32);
   if (!playerId || !friendId) return res.status(400).json({ error: 'Identifiants manquants.' });
   if (!friends.has(playerId)) friends.set(playerId, new Set());
   friends.get(playerId).add(friendId);
@@ -89,9 +92,6 @@ app.post('/api/friend', (req, res) => {
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
-
-const rooms = new Map(); // code -> room
-const clients = new Map(); // ws -> { playerId, code }
 
 const COLORS = ['#FF6B1A', '#FFC93C', '#2E8B57', '#4A6FA5', '#D7263D', '#7B2CBF', '#F5F5F0', '#1A1A1A'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -104,10 +104,9 @@ function newCode() {
   } while (rooms.has(code));
   return code;
 }
-function newId() { return Math.random().toString(36).slice(2, 10); }
 function freshPlayer(id, pseudo, color) {
   return { id, pseudo, color, ready: false, distance: 0, checkpoint: 0, score: 0,
-    finished: false, finishTime: null, isAI: false, aiSpeed: 0 };
+    finished: false, finishTime: null, isAI: false, aiSpeed: 0, vote: null, resultSent: false };
 }
 function publicRoom(room) {
   return {
@@ -122,23 +121,25 @@ function publicRoom(room) {
 }
 function broadcast(room, msg) {
   const data = JSON.stringify(msg);
-  for (const ws of wss.clients) {
-    const info = clients.get(ws);
-    if (info && info.code === room.code && ws.readyState === 1) ws.send(data);
+  for (const [ws, info] of clients) {
+    if (info.code === room.code && ws.readyState === 1) ws.send(data);
   }
 }
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
-function clearEndTimer(room) { if (room.endTimer) { clearTimeout(room.endTimer); room.endTimer = null; } }
-function cleanupRoom(room) {
-  if (room.players.length === 0) { clearEndTimer(room); if (room.aiTimer) clearInterval(room.aiTimer); rooms.delete(room.code); }
+function clearTimers(room) {
+  if (room.endTimer) { clearTimeout(room.endTimer); room.endTimer = null; }
+  if (room.aiTimer) { clearInterval(room.aiTimer); room.aiTimer = null; }
 }
+function deleteRoom(room) { clearTimers(room); rooms.delete(room.code); }
+function cleanupRoom(room) { if (room.players.length === 0) deleteRoom(room); }
 function finishRace(room) {
   if (room.status !== 'racing') return;
-  clearEndTimer(room);
-  if (room.aiTimer) { clearInterval(room.aiTimer); room.aiTimer = null; }
+  clearTimers(room);
   for (const p of room.players) if (!p.finished) { p.finished = true; p.finishTime = null; }
   room.status = 'finished';
   broadcast(room, { type: 'raceFinished', room: publicRoom(room) });
+  // plus aucun humain connecté : on ferme la salle
+  if (![...clients.values()].some((c) => c.code === room.code)) deleteRoom(room);
 }
 function checkFinish(room) {
   if (room.status !== 'racing') return;
@@ -155,7 +156,7 @@ function startAiSimulation(room) {
     for (const p of room.players) {
       if (!p.isAI || p.finished) continue;
       p.distance = Math.min(L, p.distance + p.aiSpeed);
-      p.checkpoint = Math.floor(p.distance / 500);
+      p.checkpoint = Math.min(10, Math.floor(p.distance / (L / 9)));
       changed = true;
       if (p.distance >= L) { p.finished = true; p.finishTime = Date.now() - room.startedAt; }
     }
@@ -172,9 +173,12 @@ function removePlayer(ws) {
   const p = room.players.find((x) => x.id === info.playerId);
   if (!p) return;
   if (room.status === 'racing') {
-    // Déconnexion en course : le joueur devient une IA (Étape 6).
+    // Déconnexion en course : le joueur devient une IA.
     p.isAI = true; p.ready = false;
-    p.aiSpeed = (TRACK_LENGTHS[room.trackId] || 3000) / (150 + Math.random() * 60) / 2; // m par 500 ms
+    const L = TRACK_LENGTHS[room.trackId] || 3000;
+    p.aiSpeed = (L / (110 + Math.random() * 50)) / 2; // m par 500 ms (≈ 1 min 50 à 2 min 40 pour la piste)
+    // plus aucun humain : on laisse l'IA finir pour fermer proprement, sinon on supprime la salle
+    if (![...clients.values()].some((c) => c.code === room.code)) { deleteRoom(room); return; }
     startAiSimulation(room);
     broadcast(room, { type: 'roomUpdate', room: publicRoom(room) });
     return;
@@ -183,6 +187,14 @@ function removePlayer(ws) {
   if (room.hostId === info.playerId && room.players.length > 0) room.hostId = room.players[0].id;
   broadcast(room, { type: 'roomUpdate', room: publicRoom(room) });
   cleanupRoom(room);
+}
+function startRaceRoom(room) {
+  clearTimers(room);
+  room.status = 'racing';
+  room.seed = 1 + Math.floor(Math.random() * 4294967295); // même tracé pour tous (jamais 0)
+  room.startedAt = Date.now() + COUNTDOWN_MS;
+  for (const p of room.players) { p.distance = 0; p.checkpoint = 0; p.score = 0; p.finished = false; p.finishTime = null; p.ready = false; p.resultSent = false; }
+  broadcast(room, { type: 'raceStarted', room: publicRoom(room), seed: room.seed, startedAt: room.startedAt });
 }
 
 wss.on('connection', (ws) => {
@@ -213,7 +225,6 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'joinRoom') {
-      removePlayer(ws);
       const code = String(msg.code || '').trim().toUpperCase();
       const pseudo = String(msg.pseudo || 'Pilote').trim().slice(0, 20) || 'Pilote';
       const room = rooms.get(code);
@@ -223,6 +234,7 @@ wss.on('connection', (ws) => {
       if (room.players.some((p) => p.pseudo.toLowerCase() === pseudo.toLowerCase())) {
         return send(ws, { type: 'error', message: 'Ce pseudo est déjà pris dans cette course.' });
       }
+      removePlayer(ws); // on ne quitte l'ancien salon qu'une fois le nouveau validé
       const playerId = newId();
       const used = new Set(room.players.map((p) => p.color));
       const color = COLORS.find((c) => !used.has(c)) || COLORS[room.players.length % COLORS.length];
@@ -235,14 +247,12 @@ wss.on('connection', (ws) => {
     if (msg.type === 'ready') {
       const info = clients.get(ws);
       const room = info && rooms.get(info.code);
-      if (!room) return;
+      if (!room || room.status !== 'waiting') return;
       const p = room.players.find((x) => x.id === info.playerId);
       if (p) p.ready = !!msg.ready;
       broadcast(room, { type: 'roomUpdate', room: publicRoom(room) });
       // Départ automatique quand tout le monde est prêt (2 joueurs minimum)
-      if (room.status === 'waiting' && room.players.length >= 2 && room.players.every((x) => x.ready)) {
-        return startRaceRoom(room);
-      }
+      if (room.players.length >= 2 && room.players.every((x) => x.ready)) return startRaceRoom(room);
       return;
     }
 
@@ -261,7 +271,7 @@ wss.on('connection', (ws) => {
       if (info.playerId === room.hostId) room.trackId = trackId;
       else {
         const top = Object.entries(room.votes).sort((a, b) => b[1] - a[1])[0];
-        if (top) room.trackId = top[0];
+        if (top && top[1] > 0) room.trackId = top[0];
       }
       return broadcast(room, { type: 'roomUpdate', room: publicRoom(room) });
     }
@@ -285,11 +295,12 @@ wss.on('connection', (ws) => {
       const L = TRACK_LENGTHS[room.trackId] || 3000;
       const now = Date.now();
       const elapsed = Math.max(0, (now - room.startedAt) / 1000);
-      const maxDist = Math.min(L, elapsed * MAX_SPEED_MPS + 80);
+      const maxDist = Math.min(L, elapsed * MAX_SPEED_MPS + 120);
       const claimed = Math.min(Math.max(0, Number(msg.distance) || 0), maxDist);
-      p.distance = Math.max(p.distance, claimed);
+      // la distance peut reculer (retour au checkpoint après une chute) : on garde la valeur annoncée
+      p.distance = claimed;
       p.checkpoint = Math.min(Math.max(0, Number(msg.checkpoint) || 0), 10);
-      p.score = Math.max(p.score, Math.min(Math.max(0, Number(msg.score) || 0), 150 * elapsed + 300));
+      p.score = Math.max(p.score, Math.min(Math.max(0, Number(msg.score) || 0), 600 * elapsed + 300));
       if (msg.finished && p.distance >= L - 5) {
         p.finished = true;
         p.distance = L;
@@ -304,17 +315,18 @@ wss.on('connection', (ws) => {
       const info = clients.get(ws);
       const room = info && rooms.get(info.code);
       if (!room) return;
-      // Validation simple des bornes (Étape 7 : plausibilité, pas preuve absolue)
+      const me = room.players.find((x) => x.id === info.playerId);
+      if (!me || me.resultSent) return; // un seul résultat par course et par joueur
       const place = Number(msg.place);
       if (![1, 2, 3, 4, 5, 6, 7, 8].includes(place)) return;
-      const points = Math.min(Math.max(0, Number(msg.points) || 0), (PLACE_POINTS[place] || 0) + 450 * 3);
-      const time = Number(msg.time);
+      const points = Math.min(Math.max(0, Number(msg.points) || 0), (PLACE_POINTS[place] || 0) + 1500);
+      const time = Number(msg.time) || 0; // millisecondes
       const trackId = String(msg.trackId || '');
-      const minTime = (TRACK_LENGTHS[trackId] || 3000) / MAX_SPEED_MPS * 1000;
+      const minTime = ((TRACK_LENGTHS[trackId] || 3000) / MAX_SPEED_MPS) * 1000;
       const okTime = !time || time >= minTime;
-      const pid = String(msg.playerId || info.playerId);
-      const pseudo = (room.players.find((x) => x.id === info.playerId) || {}).pseudo || 'Pilote';
-      if (okTime) recordResult(pid, pseudo, place, points, time || null, trackId);
+      const pid = String(msg.playerId || info.playerId).slice(0, 32);
+      me.resultSent = true;
+      if (okTime) recordResult(pid, me.pseudo, place, points, time || null, trackId);
       return;
     }
 
@@ -323,11 +335,10 @@ wss.on('connection', (ws) => {
       const room = info && rooms.get(info.code);
       if (!room) return send(ws, { type: 'error', message: 'Tu n’es dans aucune course.' });
       if (room.hostId !== info.playerId) return send(ws, { type: 'error', message: 'Seul l’hôte peut lancer une revanche.' });
-      clearEndTimer(room);
-      if (room.aiTimer) { clearInterval(room.aiTimer); room.aiTimer = null; }
+      clearTimers(room);
       room.status = 'waiting';
       room.players = room.players.filter((p) => !p.isAI);
-      for (const p of room.players) { p.distance = 0; p.checkpoint = 0; p.score = 0; p.finished = false; p.finishTime = null; p.ready = false; p.vote = null; }
+      for (const p of room.players) { p.distance = 0; p.checkpoint = 0; p.score = 0; p.finished = false; p.finishTime = null; p.ready = false; p.vote = null; p.resultSent = false; }
       room.votes = {};
       return broadcast(room, { type: 'rematch', room: publicRoom(room) });
     }
@@ -344,15 +355,6 @@ wss.on('connection', (ws) => {
   ws.on('error', () => removePlayer(ws));
 });
 
-function startRaceRoom(room) {
-  clearEndTimer(room);
-  room.status = 'racing';
-  room.seed = Math.floor(Math.random() * 4294967296); // même tracé pour tous
-  room.startedAt = Date.now() + COUNTDOWN_MS;
-  for (const p of room.players) { p.distance = 0; p.checkpoint = 0; p.score = 0; p.finished = false; p.finishTime = null; p.ready = false; }
-  broadcast(room, { type: 'raceStarted', room: publicRoom(room), seed: room.seed, startedAt: room.startedAt });
-}
-
 // Heartbeat : ping toutes les 25 s ; une connexion qui ne répond pas est fermée.
 setInterval(() => {
   for (const ws of wss.clients) {
@@ -365,8 +367,8 @@ setInterval(() => {
 // Nettoyage : les salles de plus de 2 h sont supprimées.
 setInterval(() => {
   const now = Date.now();
-  for (const [code, room] of rooms) {
-    if (now - room.createdAt > 2 * 60 * 60 * 1000) { clearEndTimer(room); if (room.aiTimer) clearInterval(room.aiTimer); rooms.delete(code); }
+  for (const room of [...rooms.values()]) {
+    if (now - room.createdAt > 2 * 60 * 60 * 1000) deleteRoom(room);
   }
 }, 15 * 60 * 1000).unref();
 

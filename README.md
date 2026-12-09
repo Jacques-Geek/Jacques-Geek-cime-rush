@@ -1,8 +1,24 @@
 # Cime Rush — Course de VTT de descente
 
-Jeu web 2D (canvas) en français, basé sur les documents des étapes 1 à 7 du
-prototype Unity « Cime Rush » (Geek / JP Digital Solutions), adapté pour le
-web : un seul fichier `public/index.html`, sans dépendance externe.
+Jeu web 2D (canvas) en français : course de VTT de descente arcade, solo ou
+à plusieurs. Un seul fichier de jeu (`public/index.html`, aucune dépendance
+externe) + un petit serveur Node pour le mode en ligne.
+Adapté du prototype Unity « Cime Rush » (Geek / JP Digital Solutions).
+
+## Structure du projet
+
+```
+cime-rush/
+├─ server.js          serveur Express + WebSocket (en ligne, classements)
+├─ package.json
+├─ render.yaml        configuration Render
+├─ README.md
+└─ public/
+   ├─ index.html      tout le jeu
+   └─ geek.jpg        (à ajouter) ta photo de signature, petite et ronde
+```
+
+Si `public/geek.jpg` est absent, un rond « G » s'affiche à la place.
 
 ## Jouer en local
 
@@ -11,59 +27,63 @@ npm install
 npm start
 ```
 
-Puis ouvre http://localhost:3000 — **en paysage** : en portrait, le jeu
-affiche « Tourne ton téléphone » et ne démarre pas.
+Ouvre http://localhost:3000 — **en paysage** : en portrait, le jeu affiche
+« Tourne ton téléphone » et se met en pause.
 
 ## Ce qui est dans le jeu
 
-- **Modes** : Solo (contre 3 IA), Contre-la-montre (avec fantôme du meilleur
-  temps), Freeride (libre, sans chrono), 2 joueurs en local (écran partagé,
-  chacun sa caméra et son HUD), En ligne (2 à 8 joueurs, via ce serveur).
+- **Modes** : Solo (contre 3 IA = les 3 coureurs non choisis), Contre-la-montre
+  (même piste à chaque fois + fantôme de ton vrai meilleur passage), Freeride
+  (libre, sans chrono), 2 joueurs en local (écran partagé, chacun sa caméra,
+  son HUD et ses commandes), En ligne (2 à 8 joueurs).
 - **4 coureurs** (Jacques, John, Geek, Robert — stats 1 à 5 qui modifient
-  vraiment la course), **3 vélos** (Débutant, Sprint, Tout-terrain),
-  **8 couleurs** (dont 4 à acheter).
-- **6 pistes** : Forêt Verte (2000 m), Montagne Rocheuse (3000 m),
-  Canyon Extrême (4000 m), Col Blanc (neige), Cratère Rouge (volcan),
-  Station Verte (été). Chacune : raccourci risqué, 3 zones de sauts,
-  8 à 10 checkpoints, surface propre (neige ×0,60 d'adhérence, sable ×0,90
-  de vitesse, bois ×1,02). Déblocage au podium de la précédente.
-- **Figures** : 360 (100 pts), tailwhip (120), backflip (150), combo ×3.
-  Réception propre (±25° + bonus de stabilité) = score validé + boost.
-- **Boost** : jauge 0–100, +25 par figure, +10 par réception propre,
-  +2/s en trajectoire propre, coût 30/s, +35 % de vitesse max.
-- **Chutes** : « Aïe ! », 1 s de pause, retour au dernier checkpoint,
-  boost divisé par 2, 1 s d'invincibilité.
-- **Progression** : XP (niveaux 1–20, 100×N XP par niveau), étoiles par
-  piste, 3 coupes (300 ¤ chacune), 6 succès, défi du jour (selon la date).
-  Sauvegarde locale (localStorage).
-- **Garage / Boutique** : vélos, couleurs, pièces (roues, fourche, freins —
-  3 niveaux, effets réels), casques et tenues.
-- **Sons WebAudio** : aucun fichier son — pédalage, saut, figure,
-  réception, chute, boost, compte à rebours, musique rock/électro générée
-  en boucle. Volumes séparés (musique / effets / général).
-- **Signature** : photo de Geek en haut à gauche de l'écran d'accueil,
-  petite et ronde, avec « JP Digital Solutions » juste en dessous.
+  vraiment la course), **3 vélos**, **8 couleurs**, pièces, casques et tenues
+  (visibles sur le coureur).
+- **6 pistes** : Forêt Verte (2000 m), Montagne Rocheuse (3000 m), Canyon
+  Extrême (4000 m), Col Blanc (3500 m), Cratère Rouge (4500 m), Station Verte
+  (3800 m). Chacune : 3 tremplins, 8 à 10 checkpoints, un raccourci risqué sur
+  la **ligne haute** (surface propre, bordé d'obstacles), brouillard sur la
+  montagne et le col. Une course dure environ 1 à 3 minutes.
+- **3 lignes de piste** : les obstacles (arbres, rochers, troncs) sont affichés
+  sur leur ligne ; change de ligne pour les éviter. Aucun obstacle juste après
+  un tremplin (zone de réception).
+- **Figures** : 360 (100 pts), tailwhip (120), backflip (150), combo ×3. Il faut
+  finir la figure avant la réception ; réception propre = score validé, +25 de
+  boost par figure, +10 de boost, 2 s de bonus de vitesse. Le stat « figures »
+  rend les rotations plus rapides.
+- **Boost** : jauge 0–100, +2/s en trajectoire propre, coût 30/s, +35 % de
+  vitesse max, caméra qui s'écarte.
+- **Chutes** : « Aïe ! », 3 s perdues (6 s sur le raccourci en bois), retour au
+  dernier checkpoint, boost divisé par 2, 1 s d'invincibilité.
+- **Collisions légères** entre coureurs (rebond, jamais de blocage).
+- **IA** : 3 niveaux (réglages), évite les obstacles avec de petites erreurs,
+  tente des figures, peut chuter, effet « élastique » discret.
+- **Progression** : XP (niveaux 1–20), étoiles par piste, 3 coupes, 6 succès,
+  défi du jour. Sauvegarde locale (localStorage).
+- **Sons WebAudio** générés (aucun fichier) et musique rock/électro.
 
 ## Commandes
 
-- **Clavier (Joueur 1)** : ← → ligne, ↓ frein, Espace saut, Maj boost,
-  1 / 2 / 3 = 360 / backflip / tailwhip.
-- **Joueur 2 (duo)** : A / D ligne, S frein, W saut, E boost,
-  4 / 5 / 6 = figures.
-- **Tactile** : joystick en bas à gauche, boutons Boost / Saut / Frein
-  en bas à droite, swipe sur la moitié droite pour les figures
-  (← → = 360, ↓ = backflip, ↑ = tailwhip). Inclinaison possible en solo
-  (réglages).
+- **Tactile** : joystick en bas à gauche (glisse à gauche/droite ou haut/bas
+  pour changer de ligne), boutons Boost / Saut / Frein en bas à droite, swipe
+  sur l'écran pour les figures (← → = 360, ↓ = backflip, ↑ = tailwhip).
+  Inclinaison possible en solo (Réglages) : la position tenue au « GO » sert de
+  centre ; un réglage permet d'inverser le sens.
+- **Clavier, Joueur 1** : ← → ligne, ↓ frein, Espace saut, Maj boost,
+  1 / 2 / 3 = 360 / backflip / tailwhip (en solo, A D S W marchent aussi).
+- **Joueur 2 (duo)** : A / D ligne, S frein, W saut, E boost, 4 / 5 / 6 = figures
+  (en tactile, chaque joueur a ses commandes dans sa moitié d'écran).
+- Échap ou P : pause.
 
 ## En ligne
 
-Crée une course (code à 4–6 lettres) ou rejoins-en une avec le code.
-Lobby avec liste des joueurs, bouton Prêt, vote de piste (le vote de
-l'hôte choisit la piste), départ synchronisé (même tracé pour tous,
-seed partagée). Positions synchronisées 10 fois/s. Un joueur qui se
-déconnecte en course devient une IA, classée avec la mention « (IA) ».
-Classements global et amis en mémoire (`/api/leaderboard`), meilleurs
-temps par piste.
+Crée une course (code de 4 à 6 caractères, 2 à 8 joueurs) ou rejoins-en une.
+Lobby avec liste des joueurs, bouton Prêt, vote de piste (le vote de l'hôte
+décide), départ synchronisé (même tracé pour tous, seed partagée). Positions
+synchronisées 10 fois/s. Un joueur déconnecté en course devient une IA « (IA) ».
+Après la course : retour au salon et revanche (hôte). Classements global et
+amis en mémoire du serveur, meilleurs temps par piste. Le serveur plafonne la
+vitesse annoncée et n'accepte qu'un résultat par joueur et par course.
 
 ## Compteur de visites (privé)
 
@@ -74,13 +94,12 @@ clé : 403. Aucun affichage public du compteur dans le jeu.
 
 ## Déploiement
 
-### 1. GitHub — créer le dépôt
+### 1. GitHub
 
 ```bash
 cd cime-rush
-git init
-git add .
-git commit -m "Cime Rush v1 — jeu web + serveur multijoueur"
+git init && git add .
+git commit -m "Cime Rush v1.1"
 git branch -M main
 git remote add origin https://github.com/Jacques-Geek/cime-rush.git
 git push -u origin main
@@ -88,12 +107,10 @@ git push -u origin main
 
 ### 2. Render — Web Service gratuit
 
-1. Sur https://dashboard.render.com → **New + → Web Service**.
-2. Connecte le dépôt `Jacques-Geek/cime-rush`.
-3. **Build Command** : `npm install` — **Start Command** : `npm start`.
-4. Dans **Environment**, ajoute `STATS_KEY` avec une valeur secrète
-   (ex. générée au hasard) — c'est la clé du compteur privé.
-5. Déploie. Lien attendu : **https://cime-rush.onrender.com**
+1. https://dashboard.render.com → **New + → Web Service**, dépôt `cime-rush`.
+2. **Build Command** : `npm install` — **Start Command** : `npm start`.
+3. **Environment** : ajoute `STATS_KEY` (valeur secrète au choix).
+4. Déploie. Lien : **https://cime-rush.onrender.com**
 
 Le plan gratuit s'endort après ~15 min sans visite : la première ouverture
-après une pause peut prendre ~30 s (le temps que le service se réveille).
+peut prendre ~30 s.
